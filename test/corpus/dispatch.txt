@@ -1,0 +1,269 @@
+==================
+Read prefixes preserve names and function quotation
+==================
+#! /usr/bin/emacs --script
+#'car ##x #:123 #_?a #: #_ #$
+---
+
+(source_file
+  (comment)
+  (function_quote
+    value: (symbol))
+  (symbol)
+  (symbol)
+  (uninterned_symbol)
+  (literal_symbol)
+  (uninterned_symbol)
+  (literal_symbol)
+  (load_file_name))
+
+==================
+Radix and sign determine which digits belong to an integer
+==================
+#b-10 #O17 #x+f #002r1 #36Rz #16rff.abc
+---
+
+(source_file
+  (radix_integer)
+  (radix_integer)
+  (radix_integer)
+  (radix_integer)
+  (radix_integer)
+  (radix_integer)
+  (symbol))
+
+==================
+Digit outside the base requires recovery
+:error
+==================
+#2r102
+---
+
+==================
+Largest label with leading zeroes defines and references a circular list
+==================
+#0002305843009213693951=(a . #2305843009213693951#)
+---
+
+(source_file
+  (object_definition
+    label: (label)
+    value: (list
+      (symbol)
+      tail: (object_reference
+        label: (label)))))
+
+==================
+Definition one above the largest label requires recovery
+:error
+==================
+#2305843009213693952=x
+---
+
+==================
+Reference one above the largest label requires recovery
+:error
+==================
+#02305843009213693952#
+---
+
+==================
+Symbols starting with an at sign or exclamation mark may touch a reference
+==================
+(#1=a #1#@b #1#!c)
+---
+
+(source_file
+  (list
+    (object_definition
+      label: (label)
+      value: (symbol))
+    (object_reference
+      label: (label))
+    (symbol)
+    (object_reference
+      label: (label))
+    (symbol)))
+
+==================
+Text property intervals and records retain their fields
+==================
+#("a" 0 1 (face bold)) #s(tag x)
+---
+
+(source_file
+  (propertized_string
+    text: (string
+      (string_content))
+    (text_property
+      start: (integer)
+      end: (integer)
+      properties: (list
+        (symbol)
+        (symbol))))
+  (record
+    type: (symbol)
+    (symbol)))
+
+==================
+Text properties count each nested value once and ignore comments
+==================
+#("ab" 0 1 (face ; value
+ (bold) help-echo "tip") 1 2 ())
+---
+
+(source_file
+  (propertized_string
+    text: (string
+      (string_content))
+    (text_property
+      start: (integer)
+      end: (integer)
+      properties: (list
+        (symbol)
+        (comment)
+        (list
+          (symbol))
+        (symbol)
+        (string
+          (string_content))))
+    (text_property
+      start: (integer)
+      end: (integer)
+      properties: (list))))
+
+==================
+Property names and values can span dotted tails and label definitions
+==================
+#("ab" 0 1 (face . #1=(bold . nil)) 1 2 (face . #1#))
+---
+
+(source_file
+  (propertized_string
+    text: (string
+      (string_content))
+    (text_property
+      start: (integer)
+      end: (integer)
+      properties: (list
+        (symbol)
+        tail: (object_definition
+          label: (label)
+          value: (list
+            (symbol)
+            tail: (symbol)))))
+    (text_property
+      start: (integer)
+      end: (integer)
+      properties: (list
+        (symbol)
+        tail: (object_reference
+          label: (label))))))
+
+==================
+A property list requires a value for its first name
+:error
+==================
+#("abc" 0 1 (face))
+---
+
+==================
+A label definition cannot hide a missing final property value
+:error
+==================
+#("abc" 0 1 #1=(face bold help-echo))
+---
+
+==================
+A dotted continuation must complete the property pairs
+:error
+==================
+#("abc" 0 1 (face . (bold help-echo)))
+---
+
+==================
+A non-list tail cannot terminate a complete property pair
+:error
+==================
+#("abc" 0 1 (face bold . other))
+---
+
+==================
+Nested definitions supply the text of a propertized string
+==================
+#(#1=#2="a" 0 1 nil)
+---
+
+(source_file
+  (propertized_string
+    text: (object_definition
+      label: (label)
+      value: (object_definition
+        label: (label)
+        value: (string
+          (string_content))))
+    (text_property
+      start: (integer)
+      end: (integer)
+      properties: (symbol))))
+
+==================
+A definition of another object cannot supply the text of a propertized string
+:error
+==================
+#(#1=0)
+---
+
+==================
+Bit vector lengths and function object slots
+==================
+#&1"\1" #&"" #[nil "" [] 0]
+---
+
+(source_file
+  (bool_vector
+    length: (integer)
+    data: (string
+      (escape_sequence)))
+  (bool_vector
+    data: (string))
+  (function_object
+    (symbol)
+    (string)
+    (vector)
+    (integer)))
+
+==================
+Bit vector data must immediately follow its length
+:error
+==================
+#&1 "a"
+---
+
+==================
+Missing property list requires recovery
+:error
+==================
+#("a" 0 1)
+---
+
+==================
+Label marker must immediately follow its digits
+:error
+==================
+#1 =a
+---
+
+==================
+Printed unreadable objects require recovery
+:error
+==================
+#<buffer sample>
+---
+
+==================
+Unknown dispatch spelling requires recovery
+:error
+==================
+#f(display-only)
+---

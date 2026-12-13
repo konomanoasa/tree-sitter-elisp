@@ -1,0 +1,145 @@
+==================
+Numbers require the entire unescaped atom
+==================
+1. .25 -1.e2 1e+INF 0.0e+NaN 1e 12abc \1 a?b a\.b
+---
+
+(source_file
+  (integer)
+  (float)
+  (float)
+  (float)
+  (float)
+  (symbol)
+  (symbol)
+  (symbol)
+  (symbol)
+  (symbol))
+
+==================
+Characters own their modifiers and punctuation
+==================
+?猫 ?\( ?; ?\M-\C-a ?\N{LATIN SMALL LETTER A} ?\u00e7 ?x?y
+---
+
+(source_file
+  (character)
+  (character)
+  (character)
+  (character)
+  (character)
+  (character)
+  (character)
+  (character))
+
+==================
+Character followed by a symbol constituent is rejected
+:error
+==================
+?ab
+---
+
+==================
+Strings keep escapes and semicolons inside quotes
+==================
+"a;\n\xff\ \u0041\N{U+41}\"" ;outside
+---
+
+(source_file
+  (string
+    (string_content)
+    (escape_sequence)
+    (escape_sequence)
+    (escape_sequence)
+    (escape_sequence)
+    (escape_sequence)
+    (escape_sequence))
+  (comment))
+
+==================
+Incomplete Unicode escape requires recovery
+:error
+==================
+"\u123"
+---
+
+==================
+Raw space and tab characters may immediately precede a symbol
+==================
+(? x ?	y)
+---
+
+(source_file
+  (list
+    (character)
+    (symbol)
+    (character)
+    (symbol)))
+
+==================
+Unicode control names with parenthesized aliases work in strings and characters
+==================
+"\N{LINE FEED (LF)}\M-\N{BACKSPACE}" ?\N{FORM FEED (FF)}
+---
+
+(source_file
+  (string
+    (escape_sequence)
+    (escape_sequence))
+  (character))
+
+==================
+Alternative ASCII names accept the modifiers of the character they denote
+==================
+"\M-\N{PERIOD}\C-\N{backslash}\M-\N{BELL (BEL)}"
+---
+
+(source_file
+  (string
+    (escape_sequence)
+    (escape_sequence)
+    (escape_sequence)))
+
+==================
+One period may follow the digits of a hexadecimal character name
+==================
+"\N{U+41.}" ?\N{U+41.}
+---
+
+(source_file
+  (string
+    (escape_sequence))
+  (character))
+
+==================
+A second period is invalid in a hexadecimal character name
+:error
+==================
+"\N{U+41..}"
+---
+
+==================
+A repeated control modifier on a letter is invalid in a string
+:error
+==================
+"\C-\C-a"
+---
+
+==================
+A nested super modifier cannot be stored in a string
+:error
+==================
+"\C-\s-a"
+---
+
+==================
+Top-level space escape leaves a following hyphen in string content
+==================
+"\s-a" ?\C-\s-a
+---
+
+(source_file
+  (string
+    (escape_sequence)
+    (string_content))
+  (character))

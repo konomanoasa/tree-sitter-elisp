@@ -1,0 +1,412 @@
+==================
+Repetition owns the group containing two alternatives
+==================
+(string-match "\\(a\\|b\\)+" text)
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_repetition
+            operand: (regexp_group
+              (escape_sequence)
+              body: (regexp
+                (regexp_branch
+                  (regexp_literal
+                    (regexp_character)))
+                (regexp_alternation
+                  (escape_sequence))
+                (regexp_branch
+                  (regexp_literal
+                    (regexp_character))))
+              (escape_sequence))
+            quantifier: (regexp_quantifier
+              operator: (regexp_operator))))))
+    (symbol)))
+
+==================
+Reader escape used as a wildcard keeps its four source bytes
+:cst
+==================
+(looking-at "\056+")
+---
+
+0:0  - 0:20   source_file
+0:0  - 0:20     list
+0:0  - 0:1        "("
+0:1  - 0:11       symbol `looking-at`
+0:12 - 0:19       string
+0:12 - 0:13         "\""
+0:13 - 0:18         pattern: regexp
+0:13 - 0:18           regexp_branch
+0:13 - 0:18             regexp_repetition
+0:13 - 0:17               operand: regexp_wildcard
+0:13 - 0:17                 escape_sequence `\\056`
+0:17 - 0:18               quantifier: regexp_quantifier
+0:17 - 0:18                 operator: regexp_operator `+`
+0:18 - 0:19         "\""
+0:19 - 0:20       ")"
+
+==================
+Alternative ASCII names act as the regexp characters they denote
+==================
+(looking-at "\N{OPENING SQUARE BRACKET}a]\N{PERIOD}")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_bracket
+            opening: (escape_sequence)
+            (regexp_character))
+          (regexp_wildcard
+            (escape_sequence)))))))
+
+==================
+Bracket ranges and named classes own their source
+==================
+(looking-at "[^a-z[:digit:]]")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_bracket
+            (regexp_range
+              start: (regexp_character)
+              end: (regexp_character))
+            (regexp_named_class
+              name: (regexp_class_name
+                (regexp_letter)
+                (regexp_letter)
+                (regexp_letter)
+                (regexp_letter)
+                (regexp_letter)))))))))
+
+==================
+Invalid patterns and ordinary strings preserve the host language
+==================
+(string-match "[" "a+") (message "a+") (looking-at "\\(?0:a\\)") (looking-at "x\\{3,2\\}")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (string_content))
+    (string
+      (string_content)))
+  (list
+    (symbol)
+    (string
+      (string_content)))
+  (list
+    (symbol)
+    (string
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)))
+  (list
+    (symbol)
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content))))
+
+==================
+Posix-looking-at parses only a valid first argument as a regexp
+==================
+(posix-looking-at "." ".") (posix-looking-at "[")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))
+    (string
+      (string_content)))
+  (list
+    (symbol)
+    (string
+      (string_content))))
+
+==================
+Split matches only the separator and trim arguments
+==================
+(split-string "." "." "." ".")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (string_content))
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))
+    (string
+      (string_content))
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))))
+
+==================
+Dotted calls keep explicit regexp arguments and their tail
+==================
+(looking-at "." . rest)
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))
+    tail: (symbol)))
+
+==================
+Adjacent regexp arguments fall back independently in both orders
+==================
+(string-trim x "." "[") (string-trim x "[" ".")
+---
+
+(source_file
+  (list
+    (symbol)
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))
+    (string
+      (string_content)))
+  (list
+    (symbol)
+    (symbol)
+    (string
+      (string_content))
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))))
+
+==================
+A leading interval is validated before its braces are read as literals
+==================
+(looking-at "\\{x\\}") (looking-at "\\{1\\}")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)))
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_quoted_character
+            (escape_sequence)
+            (regexp_character))
+          (regexp_literal
+            (regexp_character))
+          (regexp_quoted_character
+            (escape_sequence)
+            (regexp_character)))))))
+
+==================
+An embedded colon in a named class invalidates the full pattern
+==================
+(looking-at "[[:d:igit:]]")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (string_content))))
+
+==================
+A space after a symbol boundary underscore leaves its argument an ordinary string
+==================
+(looking-at "\\_ <a")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (escape_sequence)
+      (string_content))))
+
+==================
+A hex escape carrying the shift bit supplies a regexp class code
+==================
+(looking-at "\\\x2000077")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_character_class
+            (escape_sequence)
+            (escape_sequence)))))))
+
+==================
+Numbered groups, syntax classes and assertions precede an optional bounded repetition
+==================
+(search-forward-regexp "\\(?2:\\sw\\)\\2\\_<a\\_>b\\{1,3\\}?")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_group
+            (escape_sequence)
+            number: (regexp_count
+              (regexp_digit))
+            body: (regexp
+              (regexp_branch
+                (regexp_character_class
+                  (escape_sequence)
+                  (regexp_class_code)
+                  code: (regexp_character))))
+            (escape_sequence))
+          (regexp_backreference
+            (escape_sequence)
+            group: (regexp_digit))
+          (regexp_assertion
+            (escape_sequence)
+            (regexp_assertion_code))
+          (regexp_literal
+            (regexp_character))
+          (regexp_assertion
+            (escape_sequence)
+            (regexp_assertion_code))
+          (regexp_repetition
+            operand: (regexp_literal
+              (regexp_character))
+            quantifier: (regexp_quantifier
+              (regexp_interval
+                (escape_sequence)
+                minimum: (regexp_count
+                  (regexp_digit))
+                maximum: (regexp_count
+                  (regexp_digit))
+                (escape_sequence)))
+            quantifier: (regexp_quantifier
+              operator: (regexp_operator))))))))
+
+==================
+A call lookalike, computed argument and replacement keep ordinary string syntax
+==================
+(string-match-extra ".") (string-match (concat ".") text) (replace-regexp-in-string "." "." text)
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (string_content)))
+  (list
+    (symbol)
+    (list
+      (symbol)
+      (string
+        (string_content)))
+    (symbol))
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_wildcard))))
+    (string
+      (string_content))
+    (symbol)))
+
+==================
+An unknown class name leaves its argument an ordinary string
+==================
+(looking-at "[[:multibytex:]]")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      (string_content))))
+
+==================
+A leading close bracket and trailing hyphen are literal set characters
+==================
+(looking-at "[]^-]")
+---
+
+(source_file
+  (list
+    (symbol)
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_bracket
+            (regexp_character)
+            (regexp_character)
+            (regexp_character)))))))
+
+==================
+A group number starting with zero makes only that argument an ordinary string
+==================
+(string-trim x "\\(?01:a\\)" "\\(?10:b\\)")
+---
+
+(source_file
+  (list
+    (symbol)
+    (symbol)
+    (string
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content))
+    (string
+      pattern: (regexp
+        (regexp_branch
+          (regexp_group
+            (escape_sequence)
+            number: (regexp_count
+              (regexp_digit)
+              (regexp_digit))
+            body: (regexp
+              (regexp_branch
+                (regexp_literal
+                  (regexp_character))))
+            (escape_sequence)))))))

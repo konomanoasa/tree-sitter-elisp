@@ -1,0 +1,51 @@
+==================
+List tail and symbol dots keep different owners
+==================
+(a . b) (a.b) (a .) [.] (a . [b c])
+---
+
+(source_file
+  (list
+    (symbol)
+    tail: (symbol))
+  (list
+    (symbol))
+  (list
+    (symbol)
+    (symbol))
+  (vector
+    (symbol))
+  (list
+    (symbol)
+    tail: (vector
+      (symbol)
+      (symbol))))
+
+==================
+Backquote and comma forms nest in source order
+==================
+`[a ,x ,@xs]
+---
+
+(source_file
+  (backquote
+    value: (vector
+      (symbol)
+      (unquote
+        value: (symbol))
+      (unquote_splicing
+        value: (symbol)))))
+
+==================
+Dotted tail requires one form after the dot
+:error
+==================
+(a . )
+---
+
+==================
+Dotted tail ends the list
+:error
+==================
+(a . b c)
+---

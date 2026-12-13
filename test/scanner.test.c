@@ -1,0 +1,130 @@
+#include "../src/tree_sitter/parser.h"
+
+#include <assert.h>
+#include <string.h>
+
+#ifdef TREE_SITTER_REUSE_ALLOCATOR
+#include <stdlib.h>
+void *(*ts_current_calloc)(size_t, size_t) = calloc;
+void (*ts_current_free)(void *) = free;
+#endif
+
+typedef struct {
+  TSLexer lexer;
+  const char *source;
+  size_t length;
+  size_t position;
+  size_t end;
+} Input;
+
+static bool mock_eof(const TSLexer *lexer) {
+  const Input *input = (const Input *)lexer;
+  return input->position == input->length;
+}
+
+static void mock_advance(TSLexer *lexer, bool skip) {
+  Input *input = (Input *)lexer;
+  assert(!skip && !mock_eof(lexer));
+  ++input->position;
+  lexer->lookahead = (unsigned char)input->source[input->position];
+}
+
+static void mock_mark_end(TSLexer *lexer) {
+  Input *input = (Input *)lexer;
+  input->end = input->position;
+}
+
+static Input input_for(const char *source, size_t length) {
+  return (Input){
+    .lexer =
+      {.lookahead = (unsigned char)*source,
+        .advance = mock_advance,
+        .mark_end = mock_mark_end,
+        .eof = mock_eof},
+    .source = source,
+    .length = length,
+    .end = SIZE_MAX,
+  };
+}
+
+#include "../src/scanner.c"
+
+static void
+check_scan(const char *source, size_t length, enum Token token, int end) {
+  Input input = input_for(source, length);
+  bool valid[TOKEN_COUNT] = {[STRING_QUOTE] = true};
+  valid[token] = true;
+  bool no_class_end = false;
+  bool accepted =
+    tree_sitter_elisp_external_scanner_scan(&no_class_end, &input.lexer, valid);
+  assert(accepted == (end >= 0));
+  if (accepted) {
+    assert(input.lexer.result_symbol == token);
+    assert((input.end == SIZE_MAX ? input.position : input.end) == (size_t)end);
+  }
+}
+
+static void check_class_lookahead(void) {
+  void *scanner = tree_sitter_elisp_external_scanner_create();
+  const bool valid[TOKEN_COUNT] =
+    {[RX_SET_CHAR] = true, [RX_CLASS_OPEN] = true, [STRING_QUOTE] = true};
+  char saved[1];
+  Input input = input_for("[:a[:b]", 7);
+  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
+  assert(input.lexer.result_symbol == RX_SET_CHAR && input.end == 1);
+  assert(input.position == input.length);
+  assert(tree_sitter_elisp_external_scanner_serialize(scanner, saved) == 1);
+  tree_sitter_elisp_external_scanner_deserialize(scanner, NULL, 0);
+  assert(tree_sitter_elisp_external_scanner_serialize(scanner, saved) == 0);
+  tree_sitter_elisp_external_scanner_deserialize(scanner, saved, 1);
+  input = input_for("[:b]", 4);
+  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
+  assert(input.lexer.result_symbol == RX_SET_CHAR && input.position == 1);
+  input = input_for("\"", 1);
+  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
+  assert(input.lexer.result_symbol == STRING_QUOTE);
+  assert(tree_sitter_elisp_external_scanner_serialize(scanner, saved) == 0);
+  input = input_for("[:alpha:]", 9);
+  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
+  assert(input.lexer.result_symbol == RX_CLASS_OPEN && input.end == 1);
+  tree_sitter_elisp_external_scanner_destroy(scanner);
+}
+
+int main(void) {
+  static const struct {
+    const char *source;
+    enum Token token;
+    int end;
+  } cases[] = {
+    {".)", CLOSING_DOT, 1},
+    {". ]", CLOSING_DOT, -1},
+    {"?\\M-\\C-x.", CHARACTER, 8},
+    {"?xa", CHARACTER, -1},
+    {"\\u0041x", ESCAPE_SEQUENCE, 6},
+    {"\\u041", ESCAPE_SEQUENCE, -1},
+    {"#016r+ff.", RADIX_INTEGER, 8},
+    {"#2r2", RADIX_INTEGER, -1},
+    {"#12=(x)", LABEL_MARKER, 1},
+    {"#12 =", LABEL_MARKER, -1},
+    {"#&0001\"\"", BOOL_MARKER, 2},
+    {"#&1 ;", BOOL_MARKER, -1},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+    check_scan(
+      cases[i].source,
+      strlen(cases[i].source),
+      cases[i].token,
+      cases[i].end
+    );
+  check_scan("?\0", 2, CHARACTER, 2);
+  check_scan("?", 1, CHARACTER, -1);
+  check_class_lookahead();
+  Input quote = input_for("\"", 1);
+  const bool valid[TOKEN_COUNT] = {[STRING_QUOTE] = true};
+  char saved = 1;
+  tree_sitter_elisp_external_scanner_deserialize(NULL, &saved, 1);
+  assert(tree_sitter_elisp_external_scanner_serialize(NULL, &saved) == 0);
+  assert(!tree_sitter_elisp_external_scanner_scan(NULL, &quote.lexer, valid));
+  tree_sitter_elisp_external_scanner_destroy(NULL);
+  return 0;
+}

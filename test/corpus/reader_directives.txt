@@ -1,0 +1,51 @@
+==================
+Skipped data is layout even between quote and value
+==================
+'#@3 abcx
+---
+
+(source_file
+  (quote
+    (skipped_data)
+    value: (symbol)))
+
+==================
+The largest skip count leaves the form after the unit separator
+==================
+#@09223372036854775807 xz
+---
+
+(source_file
+  (skipped_data)
+  (symbol))
+
+==================
+A skip count above the signed 64-bit limit requires recovery at EOF
+:error
+==================
+#@9223372036854775808
+---
+
+==================
+Two zeroes consume the rest even when followed by oversized digits
+==================
+a #@009223372036854775808 ignored ( " [
+---
+
+(source_file
+  (symbol)
+  (skip_to_end))
+
+==================
+Dispatch spelling inside string content is literal
+==================
+"#@00 abc" "#@3 x" "#!z"
+---
+
+(source_file
+  (string
+    (string_content))
+  (string
+    (string_content))
+  (string
+    (string_content)))
