@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-elisp)](https://pypi.org/project/konomanoasa-tree-sitter-elisp/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
-Emacs Lisp 31.1.
+GNU Emacs Lisp 31.1.
 
 ## Installation
 
@@ -21,9 +21,10 @@ npm ci
 npm test
 ```
 
-## Specification
+## Specifications
 
-[GNU Emacs Lisp Reference Manual](https://www.gnu.org/software/emacs/manual/html_node/elisp/index.html)
+- [GNU Emacs Lisp Reference Manual](https://www.gnu.org/software/emacs/manual/html_node/elisp/index.html)
+- [Emacs Lisp regular expression syntax](https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-of-Regexps.html)
 
 ## License
 

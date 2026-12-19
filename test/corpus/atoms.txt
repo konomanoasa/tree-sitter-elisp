@@ -1,4 +1,28 @@
 ==================
+Constant and keyword names retain escaped spellings and atom boundaries
+==================
+t \t nil n\il : :key \:foo :a\ b 'nil () nil+ true a:b #::key #_nil
+---
+
+(source_file
+  (t)
+  (t)
+  (nil)
+  (nil)
+  (keyword)
+  (keyword)
+  (keyword)
+  (keyword)
+  (quote
+    value: (nil))
+  (list)
+  (symbol)
+  (symbol)
+  (symbol)
+  (uninterned_symbol)
+  (literal_symbol))
+
+==================
 Numbers require the entire unescaped atom
 ==================
 1. .25 -1.e2 1e+INF 0.0e+NaN 1e 12abc \1 a?b a\.b

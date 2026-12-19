@@ -49,3 +49,57 @@ Dotted tail ends the list
 ==================
 (a . b c)
 ---
+
+==================
+Only unquotes that leave the entire template expose an expression
+==================
+``(,(defun a ()) ,,(defun b ()) ,@(defun c ())) (defun d ())
+---
+
+(source_file
+  (backquote
+    value: (backquote
+      value: (list
+        (unquote
+          value: (list
+            (symbol)
+            (symbol)
+            (list)))
+        (unquote
+          value: (unquote
+            value: (defun_form
+              head: (symbol)
+              name: (symbol)
+              parameters: (parameter_list))))
+        (unquote_splicing
+          value: (list
+            (symbol)
+            (symbol)
+            (list))))))
+  (defun_form
+    head: (symbol)
+    name: (symbol)
+    parameters: (parameter_list)))
+
+==================
+Quoting a template keeps comma forms as data
+==================
+'`(,(defun a ())) `[,@(defun b ())]
+---
+
+(source_file
+  (quote
+    value: (backquote
+      value: (list
+        (unquote
+          value: (list
+            (symbol)
+            (symbol)
+            (list))))))
+  (backquote
+    value: (vector
+      (unquote_splicing
+        value: (defun_form
+          head: (symbol)
+          name: (symbol)
+          parameters: (parameter_list))))))

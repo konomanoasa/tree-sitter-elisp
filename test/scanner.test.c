@@ -54,9 +54,9 @@ check_scan(const char *source, size_t length, enum Token token, int end) {
   Input input = input_for(source, length);
   bool valid[TOKEN_COUNT] = {[STRING_QUOTE] = true};
   valid[token] = true;
-  bool no_class_end = false;
+  Scanner scanner = {0};
   bool accepted =
-    tree_sitter_elisp_external_scanner_scan(&no_class_end, &input.lexer, valid);
+    tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, valid);
   assert(accepted == (end >= 0));
   if (accepted) {
     assert(input.lexer.result_symbol == token);
@@ -90,6 +90,30 @@ static void check_class_lookahead(void) {
   tree_sitter_elisp_external_scanner_destroy(scanner);
 }
 
+static void check_backquote_depth(void) {
+  Scanner scanner = {.depth = 257, .no_class_end = true};
+  char saved[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
+  unsigned length =
+    tree_sitter_elisp_external_scanner_serialize(&scanner, saved);
+  tree_sitter_elisp_external_scanner_deserialize(&scanner, NULL, 0);
+  assert(!scanner.depth && !scanner.no_class_end);
+  tree_sitter_elisp_external_scanner_deserialize(&scanner, saved, length);
+  assert(scanner.depth == 257 && scanner.no_class_end);
+
+  Input input = input_for(",@", 2);
+  const bool valid[TOKEN_COUNT] = {
+    [OPEN_UNQUOTE] = true,
+    [NESTED_SPLICE] = true
+  };
+  assert(
+    tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, valid)
+  );
+  assert(input.lexer.result_symbol == NESTED_SPLICE && scanner.depth == 256);
+  const bool end[TOKEN_COUNT] = {[END_UNQUOTE] = true};
+  assert(tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, end));
+  assert(input.lexer.result_symbol == END_UNQUOTE && scanner.depth == 257);
+}
+
 int main(void) {
   static const struct {
     const char *source;
@@ -108,6 +132,7 @@ int main(void) {
     {"#12 =", LABEL_MARKER, -1},
     {"#&0001\"\"", BOOL_MARKER, 2},
     {"#&1 ;", BOOL_MARKER, -1},
+    {"`a", OPEN_BACKQUOTE, 0},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
     check_scan(
@@ -119,6 +144,7 @@ int main(void) {
   check_scan("?\0", 2, CHARACTER, 2);
   check_scan("?", 1, CHARACTER, -1);
   check_class_lookahead();
+  check_backquote_depth();
   Input quote = input_for("\"", 1);
   const bool valid[TOKEN_COUNT] = {[STRING_QUOTE] = true};
   char saved = 1;

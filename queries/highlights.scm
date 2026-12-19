@@ -5,6 +5,79 @@
 ] @string.special.symbol
 
 [
+  (t)
+  (nil)
+] @constant.builtin
+
+(keyword) @keyword
+
+(defun_form
+  head: (symbol) @keyword.function
+  name: (_) @function)
+
+(defsubst_form
+  head: (symbol) @keyword.function
+  name: (_) @function)
+
+(defmacro_form
+  head: (symbol) @keyword.function
+  name: (_) @function.macro)
+
+(lambda_form
+  head: (symbol) @keyword.function)
+
+(parameter_list
+  marker: (symbol) @keyword.modifier)
+
+(parameter_list
+  parameter: (_) @variable.parameter)
+
+(parameter_list
+  optional_parameter: (_) @variable.parameter)
+
+(parameter_list
+  rest_parameter: (_) @variable.parameter)
+
+(defvar_form
+  head: (symbol) @keyword
+  name: (_) @variable)
+
+(defcustom_form
+  head: (symbol) @keyword
+  name: (_) @variable)
+
+(defconst_form
+  head: (symbol) @keyword
+  name: (_) @constant)
+
+(binding_list
+  name: (_) @variable)
+
+(binding
+  name: (_) @variable)
+
+(let_form
+  head: (symbol) @keyword)
+
+(let_star_form
+  head: (symbol) @keyword)
+
+(function_form
+  head: (symbol) @keyword)
+
+(progn_form
+  head: (symbol) @keyword)
+
+(if_form
+  head: (symbol) @keyword.conditional)
+
+(cond_form
+  head: (symbol) @keyword.conditional)
+
+(while_form
+  head: (symbol) @keyword.repeat)
+
+[
   (integer)
   (radix_integer)
 ] @number

@@ -49,6 +49,7 @@ test("fresh parses of an unclosed quoted list agree on recovery and ranges", () 
 test("NUL inside a leaf preserves its full spelling and the following form", () => {
   for (const [source, type, spelling] of [
     ["a\\\0b z", "symbol", "a\\\0b"],
+    [":a\\\0b z", "keyword", ":a\\\0b"],
     ["#:\\\0 z", "uninterned_symbol", "#:\\\0"],
     ["#_x\\\0 z", "literal_symbol", "#_x\\\0"],
     ['"a\0b" z', "string_content", "a\0b"],

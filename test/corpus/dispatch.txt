@@ -151,7 +151,7 @@ Property names and values can span dotted tails and label definitions
           label: (label)
           value: (list
             (symbol)
-            tail: (symbol)))))
+            tail: (nil)))))
     (text_property
       start: (integer)
       end: (integer)
@@ -205,7 +205,7 @@ Nested definitions supply the text of a propertized string
     (text_property
       start: (integer)
       end: (integer)
-      properties: (symbol))))
+      properties: (nil))))
 
 ==================
 A definition of another object cannot supply the text of a propertized string
@@ -228,7 +228,7 @@ Bit vector lengths and function object slots
   (bool_vector
     data: (string))
   (function_object
-    (symbol)
+    (nil)
     (string)
     (vector)
     (integer)))
@@ -267,3 +267,36 @@ Unknown dispatch spelling requires recovery
 ==================
 #f(display-only)
 ---
+
+==================
+Labels preserve expression, candidate and data contexts without resolving references
+==================
+(if c #1=(defvar v) #1#) (m #2=(defvar v) #2#) '#3=(defvar v)
+---
+
+(source_file
+  (if_form
+    head: (symbol)
+    condition: (symbol)
+    then: (object_definition
+      label: (label)
+      value: (defvar_form
+        head: (symbol)
+        name: (symbol)))
+    else: (object_reference
+      label: (label)))
+  (list
+    (symbol)
+    (object_definition
+      label: (label)
+      value: (defvar_or_list
+        (symbol)
+        (symbol)))
+    (object_reference
+      label: (label)))
+  (quote
+    value: (object_definition
+      label: (label)
+      value: (list
+        (symbol)
+        (symbol)))))

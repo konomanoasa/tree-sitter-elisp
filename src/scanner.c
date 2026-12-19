@@ -703,13 +703,63 @@ static bool dispatch(TSLexer *lexer, const bool *valid) {
   return digit_value(lexer->lookahead) == 36;
 }
 
+typedef struct {
+  uint32_t depth;
+  bool no_class_end;
+} Scanner;
+
+static bool
+template_marker(Scanner *scanner, TSLexer *lexer, const bool *valid) {
+  if (valid[END_BACKQUOTE] && valid[END_UNQUOTE]) return false;
+  if (valid[END_BACKQUOTE] && scanner->depth) {
+    --scanner->depth;
+    lexer->result_symbol = END_BACKQUOTE;
+    return true;
+  }
+  if (valid[END_UNQUOTE]) {
+    ++scanner->depth;
+    lexer->result_symbol = END_UNQUOTE;
+    return true;
+  }
+  if (
+    valid[OPEN_BACKQUOTE] ||
+    (valid[NESTED_BACKQUOTE] && scanner->depth && take(lexer, '`'))
+  ) {
+    ++scanner->depth;
+    lexer->result_symbol =
+      valid[OPEN_BACKQUOTE] ? OPEN_BACKQUOTE : NESTED_BACKQUOTE;
+    return true;
+  }
+  if (scanner->depth && valid[OPEN_UNQUOTE] && take(lexer, ',')) {
+    bool splice = take(lexer, '@');
+    --scanner->depth;
+    lexer->result_symbol = splice
+      ? (scanner->depth ? NESTED_SPLICE : OPEN_SPLICE)
+      : (scanner->depth ? NESTED_UNQUOTE : OPEN_UNQUOTE);
+    return true;
+  }
+  return false;
+}
+
 bool tree_sitter_elisp_external_scanner_scan(
   void *payload,
   TSLexer *lexer,
   const bool *valid
 ) {
   if (!payload) return false;
-  bool *no_class_end = payload;
+  if (!(valid[RESOLVE_LIST] && valid[AFTER_LIST])) {
+    if (valid[BEFORE_LIST] && lexer->lookahead == '(') {
+      lexer->result_symbol = BEFORE_LIST;
+      return true;
+    }
+    if (valid[RESOLVE_LIST] || valid[AFTER_LIST]) {
+      lexer->result_symbol = valid[RESOLVE_LIST] ? RESOLVE_LIST : AFTER_LIST;
+      return true;
+    }
+  }
+  Scanner *scanner = payload;
+  if (template_marker(scanner, lexer, valid)) return true;
+  bool *no_class_end = &scanner->no_class_end;
   if (valid[NUL_SYMBOL_SUFFIX] && !valid[CHARACTER]) {
     if (!take(lexer, 0)) return false;
     return symbol_body(lexer, NUL_SYMBOL_SUFFIX);
@@ -765,21 +815,29 @@ bool tree_sitter_elisp_external_scanner_scan(
 }
 
 void *tree_sitter_elisp_external_scanner_create(void) {
-  return ts_calloc(1, sizeof(bool));
+  return ts_calloc(1, sizeof(Scanner));
 }
 void tree_sitter_elisp_external_scanner_destroy(void *payload) {
   ts_free(payload);
 }
 unsigned
 tree_sitter_elisp_external_scanner_serialize(void *payload, char *buffer) {
-  if (!payload || !*(const bool *)payload) return 0;
-  buffer[0] = 1;
-  return 1;
+  const Scanner *scanner = payload;
+  if (!scanner || (!scanner->depth && !scanner->no_class_end)) return 0;
+  buffer[0] = scanner->no_class_end;
+  if (!scanner->depth) return 1;
+  memcpy(buffer + 1, &scanner->depth, sizeof(scanner->depth));
+  return 1 + sizeof(scanner->depth);
 }
 void tree_sitter_elisp_external_scanner_deserialize(
   void *payload,
   const char *buffer,
   unsigned length
 ) {
-  if (payload) *(bool *)payload = length && buffer[0];
+  if (!payload) return;
+  Scanner *scanner = payload;
+  scanner->no_class_end = length && buffer[0];
+  scanner->depth = 0;
+  if (length == 1 + sizeof(scanner->depth))
+    memcpy(&scanner->depth, buffer + 1, sizeof(scanner->depth));
 }
