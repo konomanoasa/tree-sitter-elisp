@@ -74,6 +74,10 @@ test("NUL preserves the full spelling and the following form", () => {
     ["#:\\\0 z", "uninterned_symbol", "#:\\\0"],
     ["#_x\\\0 z", "literal_symbol", "#_x\\\0"],
     ['"a\0b" z', "string_content", "a\0b"],
+    ['"a\\\x001" z', "escape_sequence", "\\\0"],
+    ["?\\\0 z", "character", "?\\\0"],
+    ['"\\M-\\\0" z', "escape_sequence", "\\M-\\\0"],
+    ['(looking-at "\\\0+") z', "regexp_repetition", "\\\0+"],
     [";a\0b\nz", "comment", ";a\0b"],
     ["#!a\0b\nz", "comment", "#!a\0b"],
     ["#@1 \0b\x1fz", "skipped_data", "#@1 \0b\x1f"],
@@ -106,7 +110,7 @@ test("number and character leaves span only the pieces consumed by the reader", 
   assert.equal(root.hasError, false);
   assert.deepEqual(root.namedChildren.map(leaves), [
     ["123", ".", "45", "e", "-", "67"],
-    ["#016r", "+", "ff"],
+    ["#", "016", "r", "+", "ff"],
     ["-", "12", "."],
     ["1", "e", "+", "INF"],
     ["?", "a"],
@@ -120,13 +124,37 @@ test("number and character leaves span only the pieces consumed by the reader", 
   ]);
 });
 
-test("UTF-16 buffer boundaries preserve a regex character or quoted symbol character", () => {
+test("skip directives separate the count and actual terminator from opaque text", () => {
+  const parser = createParser();
+  for (const [source, expected] of Object.entries({
+    "#@": [["#@"]],
+    "#@1": [["#@", "1"]],
+    "#@00": [["#@00"]],
+    "#@0\x1fx": [["#@", "0", "\x1f"], ["x"]],
+    "#@01\x1fx\x1fy": [["#@", "01", "\x1fx", "\x1f"], ["y"]],
+    "#@3 abc\x1fz": [["#@", "3", " abc", "\x1f"], ["z"]],
+    "#@;#@00\0\n": [["#@", ";#@00\0\n"]],
+    "#@0001\x1f\0(x)": [["#@00", "01\x1f\0(x)"]],
+  })) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    assert.deepEqual(root.namedChildren.map(leaves), expected, source);
+  }
+});
+
+test("UTF-16 buffer boundaries preserve regexp, quoted symbol, character and escaped characters", () => {
   const parser = createParser();
   for (const [source, expected] of [
     ['(string-match "a😀b" text)', "😀"],
     ["a\\😀b", "\\😀"],
     ["#:a\\😀b", "\\😀"],
     [":a\\😀b", "\\😀"],
+    ["(a ?😀)", "😀"],
+    ["(a ?\\C-😀)", "😀"],
+    ["(a ?\\M-\\😀)", "\\😀"],
+    ['(a "\\😀")', "\\😀"],
+    ["#@1😀\x1fx", "😀"],
+    ["#@00😀", "😀"],
   ]) {
     const index = source.indexOf("😀");
     for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {

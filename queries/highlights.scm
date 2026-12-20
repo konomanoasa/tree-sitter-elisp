@@ -86,7 +86,19 @@
   head: (symbol) @keyword.function)
 
 (parameter_list
-  marker: (symbol) @keyword.modifier)
+  marker: [
+    (_
+      !prefix
+      !part) @keyword.modifier
+    (_
+      part: (symbol_text) @keyword.modifier)
+    (_
+      name: (symbol_name
+        !part) @keyword.modifier)
+    (_
+      name: (symbol_name
+        (symbol_text) @keyword.modifier))
+  ])
 
 (parameter_list
   parameter: [
@@ -248,10 +260,19 @@
 
 (radix_integer
   [
-    (radix_prefix)
+    (radix_prefix
+      !base)
     (number_digits)
     "+"
     "-"
+  ] @number)
+
+(radix_prefix
+  [
+    "#"
+    (number_digits)
+    "r"
+    "R"
   ] @number)
 
 (bool_vector
@@ -314,8 +335,10 @@
 [
   (comment_marker)
   (comment_text)
-  (skipped_data)
-  (skip_to_end)
+  (skip_marker)
+  (skip_count)
+  (skipped_text)
+  (skip_terminator)
 ] @comment
 
 (label) @label
@@ -332,6 +355,18 @@
 (list
   "." @punctuation.delimiter)
 
+(object_definition
+  "#" @punctuation.special)
+
+(object_reference
+  "#" @punctuation.special)
+
+(propertized_string
+  "#" @punctuation.special)
+
+(function_object
+  "#" @punctuation.special)
+
 [
   "'"
   "`"
@@ -343,7 +378,6 @@
   "#^^"
   "#:"
   "#_"
-  "#"
   "#&"
   "="
   (load_file_name)
@@ -378,6 +412,9 @@
 
 (regexp_character_class
   code: (regexp_character) @character.special)
+
+(regexp_quoted_character
+  (regexp_character) @string.escape)
 
 (regexp_bracket
   "^" @operator)

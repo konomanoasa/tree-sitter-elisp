@@ -1,7 +1,7 @@
 ==================
 List tail and symbol dots keep different owners
 ==================
-(a . b) (a.b) (a .) [.] (a . [b c])
+(a . b) (a.b) (a .) [.] (a . [b c]) (a .?\a)
 ---
 
 (source_file
@@ -19,7 +19,11 @@ List tail and symbol dots keep different owners
     (symbol)
     tail: (vector
       (symbol)
-      (symbol))))
+      (symbol)))
+  (list
+    (symbol)
+    tail: (character
+      (escape_sequence))))
 
 ==================
 Backquote and comma forms nest in source order
@@ -84,6 +88,64 @@ Only unquotes that leave the entire template expose an expression
     head: (symbol)
     name: (symbol)
     parameters: (parameter_list)))
+
+==================
+Unquoting to the depth of an unresolved argument exposes only candidates
+==================
+(m `(a ,(defun f () x) `(,(if p x) ,,(if p y)) ,@(progn)))
+---
+
+(source_file
+  (list
+    (symbol)
+    (backquote
+      value: (list
+        (symbol)
+        (unquote
+          value: (defun_or_list
+            (symbol)
+            (symbol)
+            (list)
+            (symbol)))
+        (backquote
+          value: (list
+            (unquote
+              value: (list
+                (symbol)
+                (symbol)
+                (symbol)))
+            (unquote
+              value: (unquote
+                value: (if_or_list
+                  (symbol)
+                  (symbol)
+                  (symbol))))))
+        (unquote_splicing
+          value: (progn_or_list
+            (symbol)))))))
+
+==================
+An argument template inside an unquote preserves the outer expression context
+==================
+`(,(m `(,(defvar x))) ,@(defvar y))
+---
+
+(source_file
+  (backquote
+    value: (list
+      (unquote
+        value: (list
+          (symbol)
+          (backquote
+            value: (list
+              (unquote
+                value: (defvar_or_list
+                  (symbol)
+                  (symbol)))))))
+      (unquote_splicing
+        value: (defvar_form
+          head: (symbol)
+          name: (symbol))))))
 
 ==================
 Quoting a template keeps comma forms as data

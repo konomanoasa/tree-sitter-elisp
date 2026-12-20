@@ -21,9 +21,12 @@ const modifiedEscape = ($, nested, extra) =>
   );
 const sign = () => optional(choice(token.immediate("+"), token.immediate("-")));
 const prefix = (marker, value) => seq(marker, field("value", value));
-function comma($, marker, outer, nested) {
+const template = ($, start) =>
+  seq("`", start, field("value", $._form), $._end_backquote);
+function comma($, marker, outer, argument, nested) {
   return choice(
     prefix(marker, $._form),
+    seq(prefix(alias(argument, marker), $._argument), $._end_argument_unquote),
     seq(
       choice(
         prefix(alias(outer, marker), $._expression),
@@ -40,6 +43,15 @@ const definition = ($, value) =>
     field("label", $.label),
     token.immediate("="),
     field("value", value),
+  );
+
+const symbolName = ($) =>
+  field("name", choice($.symbol_name, alias($._escaped_name, $.symbol_name)));
+
+const prefixedName = ($, spelling, marker) =>
+  choice(
+    field("prefix", spelling),
+    seq(field("prefix", alias(marker, spelling)), symbolName($)),
   );
 
 const stringLiteral = ($, open) =>
@@ -94,6 +106,8 @@ const regexpFunctions = [
 ];
 
 const stringValue = ($) => choice($.string, $.propertized_string);
+const headerList = ($, name, args) =>
+  prec.dynamic(1, seq("(", alias(name, $.symbol), args, ")"));
 const functionBody = ($, declare, interactive) => {
   const doc = field("documentation", $._documentation);
   const declaration = field("declaration", alias($._declaration, $.list));
@@ -132,7 +146,7 @@ const variableDefinition =
   ({ $, role, expression }) => {
     const value = seq(
       role("value", expression),
-      optional(role("documentation", $._form)),
+      optional(role("documentation", $._argument)),
     );
     return seq(role("name", $._name), optionalValue ? optional(value) : value);
   };
@@ -142,7 +156,10 @@ function letForm({ $, role, expression, candidate }) {
     ? alias($._possible_bindings, $.list)
     : $.binding_list;
   return seq(
-    role("bindings", choice(bindings, $._nil)),
+    choice(
+      seq(optional($._bindings_ahead), role("bindings", bindings)),
+      role("bindings", $._nil),
+    ),
     repeat(role("body", expression)),
   );
 }
@@ -200,12 +217,21 @@ const forms = {
     seq(
       role("name", $._name),
       role("value", expression),
-      role("documentation", $._form),
+      role("documentation", $._argument),
       repeat(
         seq(role("option", $._keyword), role("option_value", $._argument)),
       ),
     ),
 };
+
+const parameterMarker = ($, start, literal) =>
+  choice(
+    seq(start, choice($.symbol, alias($._escaped_symbol, $.symbol))),
+    alias(literal, $.literal_symbol),
+  );
+
+const literalMarker = ($, start) =>
+  seq(field("prefix", alias($._literal_prefix, "#_")), start, symbolName($));
 
 function parameters($, role) {
   return seq(
@@ -213,14 +239,19 @@ function parameters($, role) {
     repeat(role("parameter", $._name)),
     optional(
       seq(
-        role("marker", alias("&optional", $.symbol)),
-        repeat(role("optional_parameter", $._name)),
+        role("marker", $._optional_marker),
+        repeat(
+          role("optional_parameter", choice($._name, $._rejected_optional)),
+        ),
       ),
     ),
     optional(
       seq(
-        role("marker", alias("&rest", $.symbol)),
-        role("rest_parameter", $._name),
+        role("marker", $._rest_marker),
+        role(
+          "rest_parameter",
+          choice($._name, $._rejected_optional, $._rejected_rest),
+        ),
       ),
     ),
     ")",
@@ -230,17 +261,32 @@ function parameters($, role) {
 const formType = (name, suffix) =>
   `${name === "let*" ? "let_star" : name}_${suffix}`;
 
+// A cond clause or a binding can look like a complete form. Keep those
+// fallback lists separate so their children cannot outscore the outer form.
+function fallbackHead(name) {
+  if (name === "cond") return "_cond_head";
+  if (forms[name] === letForm) return "_let_head";
+  return "_form_head";
+}
+const namesFor = ($, head) =>
+  choice(
+    ...Object.keys(forms)
+      .filter((name) => fallbackHead(name) === head)
+      .map((name) => alias(name, $.symbol)),
+  );
+
 const formRules = {};
 const formConflicts = [];
 const unclassified = (_, rule) => rule;
 for (const [name, contents] of Object.entries(forms)) {
   for (const candidate of [false, true]) {
     const rule = formType(name, candidate ? "or_list" : "form");
-    formConflicts.push(($) => [$._form_head, $[rule]]);
+    formConflicts.push(($) => [$[fallbackHead(name)], $[rule]]);
     formRules[rule] = ($) => {
       const role = candidate ? unclassified : field;
+      // Candidate counts must not outweigh a matching outer form.
       return prec.dynamic(
-        1,
+        candidate ? 0 : 1,
         seq(
           "(",
           role("head", alias(name, $.symbol)),
@@ -257,9 +303,10 @@ for (const [name, contents] of Object.entries(forms)) {
   }
 }
 
-const expression = ($, suffix) =>
+const nonList = ($, suffix) =>
   choice(
     $._literal,
+    alias(suffix === "form" ? $._template : $._argument_template, $.backquote),
     alias(
       suffix === "form" ? $._function_quote : $._argument_quote,
       $.function_quote,
@@ -268,8 +315,6 @@ const expression = ($, suffix) =>
       suffix === "form" ? $._expression_definition : $._argument_definition,
       $.object_definition,
     ),
-    alias(suffix === "form" ? $._application : $._possible_application, $.list),
-    ...Object.keys(forms).map((name) => $[formType(name, suffix)]),
   );
 
 const callRules = {};
@@ -317,6 +362,7 @@ const argumentPrefixes = callPrefixes("_argument");
 const listPrefixes = [
   { name: "_form", count: 1, extend: true },
   { name: "_form_head", count: 1, extend: true },
+  { name: "_data_head", count: 1, extend: true },
   ...callPrefixes("_form"),
 ];
 
@@ -357,21 +403,36 @@ function clause($, expression, role, prefixes) {
   );
 }
 
-function application($, lambda) {
+function application($, head, dotted) {
   const args = repeat($._argument);
-  const items = choice(
-    seq(choice($._form, lambda), args),
-    seq($._form_head, repeat($._form)),
+  const ordinary = choice(
+    seq(choice($._form_head, head), args),
+    seq($._data_head, repeat($._form)),
     ...withArguments($, argumentPrefixes, args),
   );
-  return seq("(", optional(seq(items, optional(listTail($, $._form)))), ")");
+  // A proper cond falls back only after a non-clause. A dotted tail always
+  // permits the ordinary reading, even after a complete clause or binding list.
+  const afterClauses = seq($._non_clause, args);
+  const items = choice(
+    ordinary,
+    seq(
+      dotted ? seq($._let_head, optional($._bindings_ahead)) : $._let_head,
+      args,
+    ),
+    seq(
+      $._cond_head,
+      repeat($._clause_argument),
+      dotted ? optional(afterClauses) : afterClauses,
+    ),
+  );
+  return seq("(", dotted ? seq(items, listTail($, $._form)) : items, ")");
 }
 
 const listTail = ($, value) =>
   seq(".", field("tail", value), optional($._tail_end));
 
 function propertyList($, parity) {
-  const evenTail = listTail($, $._even_property_tail);
+  const evenTail = listTail($, $._properties);
   const oddTail = listTail($, $._odd_property_tail);
   const items = choice(
     seq($._even_property_items, parity === 0 ? optional(evenTail) : oddTail),
@@ -441,13 +502,13 @@ export default grammar({
   conflicts: ($) => [
     ...callConflicts.map((rule) => rule($)),
     ...formConflicts.map((rule) => rule($)),
-    [$._form_head, $._declaration],
-    [$._form_head, $._interactive],
+    [$._data_head, $._declaration],
+    [$._data_head, $._interactive],
     [$._documentation, $._expression],
     [$.binding, $._binding_pattern],
     [$._possible_binding, $._binding_pattern],
   ],
-  extras: ($) => [$._space, $.comment, $.skipped_data],
+  extras: ($) => [$._space, $.comment, $.skipped_data, $._extra_boundary],
   externals: ($) => [
     $._string_quote,
     $._closing_dot,
@@ -457,7 +518,9 @@ export default grammar({
     $.character_content,
     $.escape_character,
     $._escape_start,
+    $._scanned_escape,
     $.radix_prefix,
+    $._radix_marker,
     $._integer_start,
     $._dotted_integer_start,
     $._float_start,
@@ -476,6 +539,8 @@ export default grammar({
     $._escaped_keyword_start,
     $._escaped_nil_start,
     $._escaped_name_start,
+    $._optional_start,
+    $._rest_start,
     $.symbol_text,
     $.symbol_escape,
     $._symbol_end,
@@ -486,19 +551,33 @@ export default grammar({
     $.comment_marker,
     $.comment_text,
     $._comment_end,
-    $.skipped_data,
-    $.skip_to_end,
+    $.skip_marker,
+    $._skip_to_end_marker,
+    $.skip_count,
+    $._positive_skip_count,
+    $.skipped_text,
+    $._counted_text,
+    $._remaining_text,
+    $.skip_terminator,
+    $._skip_eof,
+    $._extra_boundary,
+    $._space,
+    $._bindings_ahead,
     $._before_list,
     $._resolve_list,
     $._after_list,
     $._open_backquote,
+    $._argument_backquote,
     $._nested_backquote,
     $._open_unquote,
+    $._argument_unquote,
     $._nested_unquote,
     $._open_splice,
+    $._argument_splice,
     $._nested_splice,
     $._end_backquote,
     $._end_unquote,
+    $._end_argument_unquote,
     $._rx_skip,
     ...regexpUnits.flatMap((key) => [$[`_rx_${key}`], $[`_rx_escaped_${key}`]]),
     ...regexpSlashes.map((key) => $[`_rx_slash_${key}`]),
@@ -511,16 +590,42 @@ export default grammar({
       seq($._before_list, $._resolved_list, $._after_list),
     _resolved_list: ($) => seq($._expression, $._resolve_list),
     _expression: ($) =>
-      choice(expression($, "form"), alias($._template, $.backquote)),
-    _template: ($) =>
-      seq("`", $._open_backquote, field("value", $._form), $._end_backquote),
-    _argument: ($) => expression($, "or_list"),
-    _application: ($) => application($, $.lambda_form),
-    _possible_application: ($) => application($, $.lambda_or_list),
-    _form_head: ($) =>
       choice(
-        ...["quote", "declare", "interactive", ...Object.keys(forms)].map(
-          (name) => alias(name, $.symbol),
+        nonList($, "form"),
+        alias($._application, $.list),
+        ...Object.keys(forms).map((name) => $[formType(name, "form")]),
+      ),
+    _template: ($) => template($, $._open_backquote),
+    _argument_template: ($) => template($, $._argument_backquote),
+    // A nonempty proper list can be a cond clause regardless of its head.
+    _non_clause: ($) =>
+      choice(nonList($, "or_list"), alias($._empty_or_dotted, $.list)),
+    _non_lambda_list: ($) =>
+      choice(
+        alias($._proper_application, $.list),
+        ...Object.keys(forms)
+          .filter((name) => name !== "lambda")
+          .map((name) => $[formType(name, "or_list")]),
+      ),
+    _clause_argument: ($) => choice($._non_lambda_list, $.lambda_or_list),
+    _argument: ($) => choice($._non_clause, $._clause_argument),
+    _call_head: ($) => choice($._non_clause, $._non_lambda_list, $.lambda_form),
+    _application: ($) =>
+      choice(
+        seq("(", ")"),
+        application($, $._call_head, true),
+        application($, $._call_head, false),
+      ),
+    _proper_application: ($) => application($, $._argument, false),
+    _empty_or_dotted: ($) =>
+      choice(seq("(", ")"), application($, $._argument, true)),
+    _let_head: ($) => prec.dynamic(-1, namesFor($, "_let_head")),
+    _cond_head: ($) => namesFor($, "_cond_head"),
+    _form_head: ($) => prec.dynamic(-1, namesFor($, "_form_head")),
+    _data_head: ($) =>
+      choice(
+        ...["quote", "declare", "interactive"].map((name) =>
+          alias(name, $.symbol),
         ),
       ),
     ...formRules,
@@ -548,23 +653,46 @@ export default grammar({
     _argument_quote: ($) => prefix("#'", choice($._form, $.lambda_or_list)),
     _parameter_names: ($) => parameters($, unclassified),
     parameter_list: ($) => parameters($, field),
+    _optional_marker: ($) =>
+      parameterMarker($, $._optional_start, $._literal_optional),
+    _rest_marker: ($) => parameterMarker($, $._rest_start, $._literal_rest),
+    _literal_optional: ($) => literalMarker($, $._optional_start),
+    _literal_rest: ($) => literalMarker($, $._rest_start),
     _function_body: ($) => functionBody($, true, true),
     _macro_body: ($) => functionBody($, true, false),
     _lambda_body: ($) => functionBody($, false, true),
     _documentation: ($) => prec.dynamic(1, stringValue($)),
-    _declaration: ($) =>
-      prec.dynamic(
-        1,
-        seq("(", alias("declare", $.symbol), repeat($._form), ")"),
-      ),
+    _declaration: ($) => headerList($, "declare", repeat($._form)),
     _interactive: ($) =>
-      prec.dynamic(
-        1,
-        seq("(", alias("interactive", $.symbol), repeat($._form), ")"),
+      headerList(
+        $,
+        "interactive",
+        optional(seq($._expression, repeat($._form))),
       ),
     ...callRules,
     comment: ($) =>
       seq($.comment_marker, optional($.comment_text), $._comment_end),
+    skipped_data: ($) =>
+      seq(
+        $.skip_marker,
+        choice(
+          seq(
+            optional(field("count", $.skip_count)),
+            optional(field("body", $.skipped_text)),
+          ),
+          seq(
+            field("count", alias($._positive_skip_count, $.skip_count)),
+            optional(field("body", alias($._counted_text, $.skipped_text))),
+          ),
+        ),
+        choice($.skip_terminator, $._skip_eof),
+      ),
+    skip_to_end: ($) =>
+      seq(
+        alias($._skip_to_end_marker, $.skip_marker),
+        optional(field("body", alias($._remaining_text, $.skipped_text))),
+        $._skip_eof,
+      ),
     character: ($) =>
       seq(
         alias($._character_start, "?"),
@@ -577,10 +705,8 @@ export default grammar({
     _escape_body: ($) => choice($._plain_escape, $.escape_sequence),
     _plain_escape: ($) =>
       choice(
-        alias(
-          token.immediate(seq("\\", choice(/[^0-7xuUN^CMS]/, "\0"))),
-          $.escape_sequence,
-        ),
+        alias(token.immediate(seq("\\", /[^0-7xuUN^CMS]/)), $.escape_sequence),
+        alias($._scanned_escape, $.escape_sequence),
         alias($._numeric_or_named_escape, $.escape_sequence),
       ),
     escape_sequence: ($) => modifiedEscape($, $._escape_body, []),
@@ -762,6 +888,8 @@ export default grammar({
       seq(alias($._number_spelling, $.symbol), $._unmatchable),
     _rejected_symbol: ($) =>
       seq(alias($._symbol_spelling, $.nil), $._unmatchable),
+    _rejected_optional: ($) => seq($._optional_marker, $._unmatchable),
+    _rejected_rest: ($) => seq($._rest_marker, $._unmatchable),
     _symbol: ($) =>
       choice(
         $.symbol,
@@ -774,39 +902,8 @@ export default grammar({
         $._nil,
         $._keyword,
       ),
-    uninterned_symbol: ($) =>
-      choice(
-        field("prefix", "#:"),
-        seq(
-          field("prefix", alias($._uninterned_prefix, "#:")),
-          field(
-            "name",
-            choice($.symbol_name, alias($._escaped_name, $.symbol_name)),
-          ),
-        ),
-      ),
-    literal_symbol: ($) =>
-      choice(
-        field("prefix", "#_"),
-        seq(
-          field("prefix", alias($._literal_prefix, "#_")),
-          field(
-            "name",
-            choice($.symbol_name, alias($._escaped_name, $.symbol_name)),
-          ),
-        ),
-      ),
-    _literal_nil: ($) =>
-      seq(
-        field("prefix", "#_"),
-        field(
-          "name",
-          choice(
-            alias(token.immediate("nil"), $.symbol_name),
-            alias($._escaped_nil, $.symbol_name),
-          ),
-        ),
-      ),
+    uninterned_symbol: ($) => prefixedName($, "#:", $._uninterned_prefix),
+    literal_symbol: ($) => prefixedName($, "#_", $._literal_prefix),
     _keyword: ($) => choice($.keyword, alias($._escaped_keyword, $.keyword)),
     _nil: ($) => choice($.nil, alias($._escaped_nil, $.nil)),
     _escaped_symbol: ($) => seq($._escaped_symbol_start, $._symbol_parts),
@@ -855,8 +952,10 @@ export default grammar({
         prefix("`", $._form),
         seq(prefix(alias($._nested_backquote, "`"), $._form), $._end_backquote),
       ),
-    unquote: ($) => comma($, ",", $._open_unquote, $._nested_unquote),
-    unquote_splicing: ($) => comma($, ",@", $._open_splice, $._nested_splice),
+    unquote: ($) =>
+      comma($, ",", $._open_unquote, $._argument_unquote, $._nested_unquote),
+    unquote_splicing: ($) =>
+      comma($, ",@", $._open_splice, $._argument_splice, $._nested_splice),
     function_quote: ($) => prefix("#'", $._form),
     load_file_name: () => "#$",
     object_definition: ($) => definition($, $._form),
@@ -910,27 +1009,12 @@ export default grammar({
     _odd_property_items: ($) => listItems($, 1),
     _even_property_list: ($) => propertyList($, 0),
     _odd_property_list: ($) => propertyList($, 1),
-    _even_property_tail: ($) =>
-      choice(
-        alias($._even_property_list, $.list),
-        $._nil,
-        alias($._literal_nil, $.literal_symbol),
-        $.load_file_name,
-        $.quote,
-        $.function_quote,
-        $.backquote,
-        $.unquote,
-        $.unquote_splicing,
-        $.object_reference,
-        alias($._even_tail_definition, $.object_definition),
-      ),
     _odd_property_tail: ($) =>
       choice(
         alias($._odd_property_list, $.list),
         $.object_reference,
         alias($._odd_tail_definition, $.object_definition),
       ),
-    _even_tail_definition: ($) => definition($, $._even_property_tail),
     _odd_tail_definition: ($) => definition($, $._odd_property_tail),
     bool_vector: ($) =>
       seq(
@@ -989,9 +1073,15 @@ export default grammar({
       ),
     radix_integer: ($) =>
       seq(
-        $.radix_prefix,
+        choice($.radix_prefix, alias($._explicit_radix_prefix, $.radix_prefix)),
         sign(),
         alias(token.immediate(/[0-9a-zA-Z]+/), $.number_digits),
+      ),
+    _explicit_radix_prefix: ($) =>
+      seq(
+        alias($._radix_marker, "#"),
+        field("base", $.number_digits),
+        choice(token.immediate("r"), token.immediate("R")),
       ),
     number_digits: () => token.immediate(/[0-9]+/),
     float: ($) =>
@@ -1028,6 +1118,5 @@ export default grammar({
       token(choice(symbolPattern, symbolThroughBackslash)),
     _unmatchable: () => token(seq(/[\s\S]/, /[^\s\S]/)),
     string: ($) => stringLiteral($, alias($._string_quote, '"')),
-    _space: () => new RegExp(`[${whitespace}]+`),
   },
 });

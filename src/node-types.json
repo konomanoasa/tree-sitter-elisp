@@ -991,6 +991,34 @@
             "named": true
           },
           {
+            "type": "cond_or_list",
+            "named": true
+          },
+          {
+            "type": "defconst_or_list",
+            "named": true
+          },
+          {
+            "type": "defcustom_or_list",
+            "named": true
+          },
+          {
+            "type": "defmacro_or_list",
+            "named": true
+          },
+          {
+            "type": "defsubst_or_list",
+            "named": true
+          },
+          {
+            "type": "defun_or_list",
+            "named": true
+          },
+          {
+            "type": "defvar_or_list",
+            "named": true
+          },
+          {
             "type": "float",
             "named": true
           },
@@ -999,7 +1027,15 @@
             "named": true
           },
           {
+            "type": "function_or_list",
+            "named": true
+          },
+          {
             "type": "function_quote",
+            "named": true
+          },
+          {
+            "type": "if_or_list",
             "named": true
           },
           {
@@ -1008,6 +1044,18 @@
           },
           {
             "type": "keyword",
+            "named": true
+          },
+          {
+            "type": "lambda_or_list",
+            "named": true
+          },
+          {
+            "type": "let_or_list",
+            "named": true
+          },
+          {
+            "type": "let_star_or_list",
             "named": true
           },
           {
@@ -1032,6 +1080,10 @@
           },
           {
             "type": "object_reference",
+            "named": true
+          },
+          {
+            "type": "progn_or_list",
             "named": true
           },
           {
@@ -1084,6 +1136,10 @@
           },
           {
             "type": "vector",
+            "named": true
+          },
+          {
+            "type": "while_or_list",
             "named": true
           }
         ]
@@ -1508,6 +1564,34 @@
             "named": true
           },
           {
+            "type": "cond_or_list",
+            "named": true
+          },
+          {
+            "type": "defconst_or_list",
+            "named": true
+          },
+          {
+            "type": "defcustom_or_list",
+            "named": true
+          },
+          {
+            "type": "defmacro_or_list",
+            "named": true
+          },
+          {
+            "type": "defsubst_or_list",
+            "named": true
+          },
+          {
+            "type": "defun_or_list",
+            "named": true
+          },
+          {
+            "type": "defvar_or_list",
+            "named": true
+          },
+          {
             "type": "float",
             "named": true
           },
@@ -1516,7 +1600,15 @@
             "named": true
           },
           {
+            "type": "function_or_list",
+            "named": true
+          },
+          {
             "type": "function_quote",
+            "named": true
+          },
+          {
+            "type": "if_or_list",
             "named": true
           },
           {
@@ -1525,6 +1617,18 @@
           },
           {
             "type": "keyword",
+            "named": true
+          },
+          {
+            "type": "lambda_or_list",
+            "named": true
+          },
+          {
+            "type": "let_or_list",
+            "named": true
+          },
+          {
+            "type": "let_star_or_list",
             "named": true
           },
           {
@@ -1549,6 +1653,10 @@
           },
           {
             "type": "object_reference",
+            "named": true
+          },
+          {
+            "type": "progn_or_list",
             "named": true
           },
           {
@@ -1601,6 +1709,10 @@
           },
           {
             "type": "vector",
+            "named": true
+          },
+          {
+            "type": "while_or_list",
             "named": true
           }
         ]
@@ -3540,6 +3652,34 @@
             "named": true
           },
           {
+            "type": "cond_or_list",
+            "named": true
+          },
+          {
+            "type": "defconst_or_list",
+            "named": true
+          },
+          {
+            "type": "defcustom_or_list",
+            "named": true
+          },
+          {
+            "type": "defmacro_or_list",
+            "named": true
+          },
+          {
+            "type": "defsubst_or_list",
+            "named": true
+          },
+          {
+            "type": "defun_or_list",
+            "named": true
+          },
+          {
+            "type": "defvar_or_list",
+            "named": true
+          },
+          {
             "type": "float",
             "named": true
           },
@@ -3548,7 +3688,15 @@
             "named": true
           },
           {
+            "type": "function_or_list",
+            "named": true
+          },
+          {
             "type": "function_quote",
+            "named": true
+          },
+          {
+            "type": "if_or_list",
             "named": true
           },
           {
@@ -3557,6 +3705,18 @@
           },
           {
             "type": "keyword",
+            "named": true
+          },
+          {
+            "type": "lambda_or_list",
+            "named": true
+          },
+          {
+            "type": "let_or_list",
+            "named": true
+          },
+          {
+            "type": "let_star_or_list",
             "named": true
           },
           {
@@ -3581,6 +3741,10 @@
           },
           {
             "type": "object_reference",
+            "named": true
+          },
+          {
+            "type": "progn_or_list",
             "named": true
           },
           {
@@ -3633,6 +3797,10 @@
           },
           {
             "type": "vector",
+            "named": true
+          },
+          {
+            "type": "while_or_list",
             "named": true
           }
         ]
@@ -6533,7 +6701,15 @@
           "named": true
         },
         {
+          "type": "cond_form",
+          "named": true
+        },
+        {
           "type": "cond_or_list",
+          "named": true
+        },
+        {
+          "type": "defconst_form",
           "named": true
         },
         {
@@ -6541,7 +6717,15 @@
           "named": true
         },
         {
+          "type": "defcustom_form",
+          "named": true
+        },
+        {
           "type": "defcustom_or_list",
+          "named": true
+        },
+        {
+          "type": "defmacro_form",
           "named": true
         },
         {
@@ -6549,11 +6733,23 @@
           "named": true
         },
         {
+          "type": "defsubst_form",
+          "named": true
+        },
+        {
           "type": "defsubst_or_list",
           "named": true
         },
         {
+          "type": "defun_form",
+          "named": true
+        },
+        {
           "type": "defun_or_list",
+          "named": true
+        },
+        {
+          "type": "defvar_form",
           "named": true
         },
         {
@@ -6562,6 +6758,10 @@
         },
         {
           "type": "float",
+          "named": true
+        },
+        {
+          "type": "function_form",
           "named": true
         },
         {
@@ -6574,6 +6774,10 @@
         },
         {
           "type": "function_quote",
+          "named": true
+        },
+        {
+          "type": "if_form",
           "named": true
         },
         {
@@ -6597,7 +6801,15 @@
           "named": true
         },
         {
+          "type": "let_form",
+          "named": true
+        },
+        {
           "type": "let_or_list",
+          "named": true
+        },
+        {
+          "type": "let_star_form",
           "named": true
         },
         {
@@ -6626,6 +6838,10 @@
         },
         {
           "type": "object_reference",
+          "named": true
+        },
+        {
+          "type": "progn_form",
           "named": true
         },
         {
@@ -6682,6 +6898,10 @@
         },
         {
           "type": "vector",
+          "named": true
+        },
+        {
+          "type": "while_form",
           "named": true
         },
         {
@@ -7012,6 +7232,10 @@
         "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "literal_symbol",
+            "named": true
+          },
           {
             "type": "symbol",
             "named": true
@@ -7658,6 +7882,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "radix_prefix",
+    "named": true,
+    "fields": {
+      "base": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "number_digits",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -8593,6 +8833,73 @@
       "types": [
         {
           "type": "escape_sequence",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "skip_to_end",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "skipped_text",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "skip_marker",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "skipped_data",
+    "named": true,
+    "extra": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "skipped_text",
+            "named": true
+          }
+        ]
+      },
+      "count": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "skip_count",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "skip_marker",
+          "named": true
+        },
+        {
+          "type": "skip_terminator",
           "named": true
         }
       ]
@@ -9623,7 +9930,15 @@
             "named": true
           },
           {
+            "type": "cond_or_list",
+            "named": true
+          },
+          {
             "type": "defconst_form",
+            "named": true
+          },
+          {
+            "type": "defconst_or_list",
             "named": true
           },
           {
@@ -9631,7 +9946,15 @@
             "named": true
           },
           {
+            "type": "defcustom_or_list",
+            "named": true
+          },
+          {
             "type": "defmacro_form",
+            "named": true
+          },
+          {
+            "type": "defmacro_or_list",
             "named": true
           },
           {
@@ -9639,11 +9962,23 @@
             "named": true
           },
           {
+            "type": "defsubst_or_list",
+            "named": true
+          },
+          {
             "type": "defun_form",
             "named": true
           },
           {
+            "type": "defun_or_list",
+            "named": true
+          },
+          {
             "type": "defvar_form",
+            "named": true
+          },
+          {
+            "type": "defvar_or_list",
             "named": true
           },
           {
@@ -9659,11 +9994,19 @@
             "named": true
           },
           {
+            "type": "function_or_list",
+            "named": true
+          },
+          {
             "type": "function_quote",
             "named": true
           },
           {
             "type": "if_form",
+            "named": true
+          },
+          {
+            "type": "if_or_list",
             "named": true
           },
           {
@@ -9679,11 +10022,23 @@
             "named": true
           },
           {
+            "type": "lambda_or_list",
+            "named": true
+          },
+          {
             "type": "let_form",
             "named": true
           },
           {
+            "type": "let_or_list",
+            "named": true
+          },
+          {
             "type": "let_star_form",
+            "named": true
+          },
+          {
+            "type": "let_star_or_list",
             "named": true
           },
           {
@@ -9712,6 +10067,10 @@
           },
           {
             "type": "progn_form",
+            "named": true
+          },
+          {
+            "type": "progn_or_list",
             "named": true
           },
           {
@@ -9768,6 +10127,10 @@
           },
           {
             "type": "while_form",
+            "named": true
+          },
+          {
+            "type": "while_or_list",
             "named": true
           }
         ]
@@ -9803,7 +10166,15 @@
             "named": true
           },
           {
+            "type": "cond_or_list",
+            "named": true
+          },
+          {
             "type": "defconst_form",
+            "named": true
+          },
+          {
+            "type": "defconst_or_list",
             "named": true
           },
           {
@@ -9811,7 +10182,15 @@
             "named": true
           },
           {
+            "type": "defcustom_or_list",
+            "named": true
+          },
+          {
             "type": "defmacro_form",
+            "named": true
+          },
+          {
+            "type": "defmacro_or_list",
             "named": true
           },
           {
@@ -9819,11 +10198,23 @@
             "named": true
           },
           {
+            "type": "defsubst_or_list",
+            "named": true
+          },
+          {
             "type": "defun_form",
             "named": true
           },
           {
+            "type": "defun_or_list",
+            "named": true
+          },
+          {
             "type": "defvar_form",
+            "named": true
+          },
+          {
+            "type": "defvar_or_list",
             "named": true
           },
           {
@@ -9839,11 +10230,19 @@
             "named": true
           },
           {
+            "type": "function_or_list",
+            "named": true
+          },
+          {
             "type": "function_quote",
             "named": true
           },
           {
             "type": "if_form",
+            "named": true
+          },
+          {
+            "type": "if_or_list",
             "named": true
           },
           {
@@ -9859,11 +10258,23 @@
             "named": true
           },
           {
+            "type": "lambda_or_list",
+            "named": true
+          },
+          {
             "type": "let_form",
             "named": true
           },
           {
+            "type": "let_or_list",
+            "named": true
+          },
+          {
             "type": "let_star_form",
+            "named": true
+          },
+          {
+            "type": "let_star_or_list",
             "named": true
           },
           {
@@ -9892,6 +10303,10 @@
           },
           {
             "type": "progn_form",
+            "named": true
+          },
+          {
+            "type": "progn_or_list",
             "named": true
           },
           {
@@ -9948,6 +10363,10 @@
           },
           {
             "type": "while_form",
+            "named": true
+          },
+          {
+            "type": "while_or_list",
             "named": true
           }
         ]
@@ -10709,6 +11128,10 @@
     "named": false
   },
   {
+    "type": "R",
+    "named": false
+  },
+  {
     "type": "U+",
     "named": false
   },
@@ -10817,8 +11240,8 @@
     "named": true
   },
   {
-    "type": "radix_prefix",
-    "named": true
+    "type": "r",
+    "named": false
   },
   {
     "type": "regexp_assertion_code",
@@ -10849,13 +11272,20 @@
     "named": true
   },
   {
-    "type": "skip_to_end",
+    "type": "skip_count",
     "named": true
   },
   {
-    "type": "skipped_data",
-    "named": true,
-    "extra": true
+    "type": "skip_marker",
+    "named": true
+  },
+  {
+    "type": "skip_terminator",
+    "named": true
+  },
+  {
+    "type": "skipped_text",
+    "named": true
   },
   {
     "type": "special_value",

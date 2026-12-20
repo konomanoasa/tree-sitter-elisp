@@ -112,6 +112,7 @@ test("text properties retain ordinary form structure and regexp arguments", () =
     "(face .)",
     "(face bold . #_n\\il)",
     "(face bold . 'value)",
+    "(face . (bold . #1=[other]))",
     "(face #@1 data\x1fbold)",
     '#1=(looking-at ".")',
     '(face . (string-trim x "."))',
@@ -212,6 +213,29 @@ test("regexp range endpoints and class codes exclude ignored host escapes", () =
     ["end", String.raw`\u007a`],
     ["code", "w"],
   ]);
+});
+
+test("consecutive quantifiers share one operand and keep the lazy modifier on the first plus", () => {
+  const root = createParser().parse('(looking-at "a+?+")').rootNode;
+  assert.equal(root.hasError, false);
+  const repetitions = root.descendantsOfType("regexp_repetition");
+  assert.equal(repetitions.length, 1);
+  const [repetition] = repetitions;
+  assert.equal(repetition.childForFieldName("operand")?.text, "a");
+  assert.deepEqual(
+    repetition
+      .childrenForFieldName("quantifier")
+      .map((node) => [
+        node.type,
+        node.text,
+        node.childForFieldName("operator")?.text,
+        node.childForFieldName("modifier")?.text,
+      ]),
+    [
+      ["regexp_quantifier", "+?", "+", "?"],
+      ["regexp_quantifier", "+", "+", undefined],
+    ],
+  );
 });
 
 test("a question mark after an interval starts a quantifier and repeated lazy markers stay with it", () => {

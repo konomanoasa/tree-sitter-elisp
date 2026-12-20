@@ -38,13 +38,16 @@ Radix and sign determine which digits belong to an integer
     (radix_prefix)
     (number_digits))
   (radix_integer
-    (radix_prefix)
+    (radix_prefix
+      base: (number_digits))
     (number_digits))
   (radix_integer
-    (radix_prefix)
+    (radix_prefix
+      base: (number_digits))
     (number_digits))
   (radix_integer
-    (radix_prefix)
+    (radix_prefix
+      base: (number_digits))
     (number_digits))
   (symbol))
 
@@ -249,10 +252,30 @@ A dotted continuation must complete the property pairs
 
 
 ==================
-A non-list tail cannot terminate a complete property pair
+A non-list tail after a complete property pair is retained in an empty interval
+==================
+#("abc" 1 1 (face bold . other))
+---
+
+(source_file
+  (propertized_string
+    text: (string
+      (string_content))
+    (text_property
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
+      properties: (list
+        (symbol)
+        (symbol)
+        tail: (symbol)))))
+
+==================
+A non-list tail cannot supply a missing property value even in an empty interval
 :error
 ==================
-#("abc" 0 1 (face bold . other))
+#("abc" 1 1 (face . other))
 ---
 
 
@@ -307,6 +330,26 @@ Bit vector lengths and function object slots
     (vector)
     (integer
       (number_digits))))
+
+==================
+Bit vector length accepts the largest fixnum with leading zeroes
+==================
+#&0002305843009213693951""
+---
+
+(source_file
+  (bool_vector
+    length: (integer)
+    data: (string)))
+
+==================
+Bit vector length one above the largest fixnum requires recovery
+:error
+==================
+#&2305843009213693952""
+---
+
+
 
 ==================
 Bit vector data must immediately follow its length

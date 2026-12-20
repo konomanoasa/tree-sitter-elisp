@@ -3,6 +3,11 @@ import { test } from "node:test";
 import { snapshot } from "./support/cst.js";
 import { createParser } from "./support/parser.js";
 
+const point = (text, index) => {
+  const lines = text.slice(0, index).split("\n");
+  return { row: lines.length - 1, column: lines.at(-1).length };
+};
+
 for (const { name, initial, edits } of [
   {
     name: "extending a numeric atom into a symbol and restoring a comment body",
@@ -12,6 +17,20 @@ for (const { name, initial, edits } of [
       { startIndex: 6, remove: "z", insert: "" },
       { startIndex: 8, remove: "x", insert: "" },
       { startIndex: 8, remove: "", insert: "x" },
+    ],
+  },
+  {
+    name: "editing a radix prefix rechecks digits and distinguishes a label with the same number",
+    initial: "#16rff",
+    edits: [
+      { startIndex: 2, remove: "6", insert: "0", hasError: true },
+      { startIndex: 2, remove: "0", insert: "6" },
+      { startIndex: 3, remove: "r", insert: "=" },
+      { startIndex: 3, remove: "=", insert: "R" },
+      { startIndex: 1, remove: "16R", insert: "x" },
+      { startIndex: 1, remove: "x", insert: "016r" },
+      { startIndex: 6, remove: "f", insert: "g", hasError: true },
+      { startIndex: 6, remove: "g", insert: "f" },
     ],
   },
   {
@@ -26,6 +45,60 @@ for (const { name, initial, edits } of [
     ],
   },
   {
+    name: "completing and shortening an if changes a nested definition between candidate and expression",
+    initial: "(if (defun f () x))",
+    edits: [
+      { startIndex: 18, remove: "", insert: " y" },
+      { startIndex: 18, remove: " y", insert: "" },
+    ],
+  },
+  {
+    name: "moving a candidate between a call head, a direct lambda and quoted data",
+    initial: "((if p x) y)",
+    edits: [
+      { startIndex: 2, remove: "if p", insert: "lambda (p)" },
+      { startIndex: 0, remove: "", insert: "'" },
+      { startIndex: 3, remove: "lambda (p)", insert: "if p" },
+      { startIndex: 0, remove: "'", insert: "" },
+    ],
+  },
+  {
+    name: "removing and restoring an initializer switches a definition between documentation and value",
+    initial: "(defvar x nil (defun f () x))",
+    edits: [
+      { startIndex: 10, remove: "nil ", insert: "" },
+      { startIndex: 10, remove: "", insert: "nil " },
+    ],
+  },
+  {
+    name: "moving the interactive descriptor into the mode list or out of the header removes expression roles",
+    initial: "(defun f () (interactive (if p a) mode))",
+    edits: [
+      { startIndex: 25, remove: "", insert: "nil " },
+      { startIndex: 25, remove: "nil ", insert: "" },
+      { startIndex: 12, remove: "", insert: "x " },
+      { startIndex: 12, remove: "x ", insert: "" },
+    ],
+  },
+  {
+    name: "an empty final clause changes how an earlier clause headed by cond is read",
+    initial: "(cond (cond (if) (if) (if)))",
+    edits: [
+      { startIndex: 27, remove: "", insert: " ()" },
+      { startIndex: 27, remove: " ()", insert: "" },
+    ],
+  },
+  {
+    name: "editing the last binding or adding a dotted tail rechecks the whole let",
+    initial: "(let ((cond (if)) (cond (if)) (cond (if))) x)",
+    edits: [
+      { startIndex: 40, remove: "", insert: " y" },
+      { startIndex: 40, remove: " y", insert: "" },
+      { startIndex: 44, remove: "", insert: " . z" },
+      { startIndex: 44, remove: " . z", insert: "" },
+    ],
+  },
+  {
     name: "adding a binding value and changing let to let* preserve adjacent roles",
     initial: "(let (x (y 1)) y)",
     edits: [
@@ -35,6 +108,68 @@ for (const { name, initial, edits } of [
       { startIndex: 4, remove: "*", insert: "" },
       { startIndex: 8, remove: " nil", insert: "" },
       { startIndex: 6, remove: "(x)", insert: "x" },
+    ],
+  },
+  {
+    name: "joining or splitting a comment line rechecks the form head before it",
+    initial: "(let ;c\nc\n((f)))\n(let ;c ((f))\nx)",
+    edits: [
+      { startIndex: 7, remove: "\n", insert: "" },
+      { startIndex: 23, remove: "", insert: "\n" },
+      { startIndex: 23, remove: "\n", insert: "" },
+      { startIndex: 7, remove: "", insert: "\n" },
+    ],
+  },
+  {
+    name: "inserting the first letter of nil after a line comment rechecks let",
+    initial: "(let;c\nil)",
+    edits: [
+      { startIndex: 7, remove: "", insert: "n" },
+      { startIndex: 7, remove: "n", insert: "" },
+    ],
+  },
+  {
+    name: "removing and restoring a skip terminator rechecks the binding list after let",
+    initial: "(let #@1 h\x1fi\x1f((f)))",
+    edits: [
+      { startIndex: 10, remove: "\x1f", insert: "" },
+      { startIndex: 10, remove: "", insert: "\x1f" },
+      { startIndex: 11, remove: "i\x1f", insert: "" },
+      { startIndex: 11, remove: "", insert: "i\x1f" },
+    ],
+  },
+  {
+    name: "editing skipped data after consecutive line comments rechecks cond clauses",
+    initial: "(cond ;a\n#!b\n #@0 h\x1fi\x1f((f)))",
+    edits: [
+      { startIndex: 19, remove: "\x1f", insert: "" },
+      { startIndex: 14, remove: "#", insert: "" },
+      { startIndex: 14, remove: "", insert: "#" },
+      { startIndex: 19, remove: "", insert: "\x1f" },
+    ],
+  },
+  {
+    name: "editing a comment immediately after skipped data rechecks the form head",
+    initial: "(let #@a\x1f;b\ni\n((f)))",
+    edits: [
+      { startIndex: 11, remove: "\n", insert: "" },
+      { startIndex: 11, remove: "", insert: "\n" },
+    ],
+  },
+  {
+    name: "editing the second of two adjacent skip directives rechecks the form head",
+    initial: "(let #@a\x1f#@1 b\x1fi\x1f((f)))",
+    edits: [
+      { startIndex: 14, remove: "\x1f", insert: "" },
+      { startIndex: 14, remove: "", insert: "\x1f" },
+    ],
+  },
+  {
+    name: "changing the end of a symbol touching a skip terminator restores nil bindings",
+    initial: "(let #@0\x1fnix)",
+    edits: [
+      { startIndex: 11, remove: "x", insert: "l" },
+      { startIndex: 11, remove: "l", insert: "x" },
     ],
   },
   {
@@ -60,7 +195,16 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "a dotted tail after a template changes a sequence into data and back",
+    name: "changing the list head reclassifies unquotes as expressions, data or candidates",
+    initial: "(m `(,(defvar x) ,@(defvar y)))",
+    edits: [
+      { startIndex: 1, remove: "m", insert: "progn" },
+      { startIndex: 1, remove: "progn", insert: "quote" },
+      { startIndex: 1, remove: "quote", insert: "m" },
+    ],
+  },
+  {
+    name: "a dotted tail after a template changes an unquoted definition into a candidate and back",
     initial: "(progn `(,(defun f ())) c)",
     edits: [
       { startIndex: 24, remove: "", insert: ". " },
@@ -76,6 +220,17 @@ for (const { name, initial, edits } of [
       { startIndex: 9, remove: "(x)", insert: "nil" },
       { startIndex: 12, remove: "", insert: "x" },
       { startIndex: 12, remove: "x", insert: "" },
+    ],
+  },
+  {
+    name: "changing a marker prefix or its last letter reclassifies later parameters",
+    initial: "(defun f (#_&opt\\ional x) x)",
+    edits: [
+      { startIndex: 11, remove: "_", insert: ":" },
+      { startIndex: 10, remove: "#:", insert: "" },
+      { startIndex: 19, remove: "l", insert: "s" },
+      { startIndex: 19, remove: "s", insert: "l" },
+      { startIndex: 10, remove: "", insert: "#_" },
     ],
   },
   {
@@ -125,6 +280,14 @@ for (const { name, initial, edits } of [
     ],
   },
   {
+    name: "editing the last digit of a bit vector length rechecks the fixnum limit",
+    initial: '#&2305843009213693951""',
+    edits: [
+      { startIndex: 20, remove: "1", insert: "2", hasError: true },
+      { startIndex: 20, remove: "2", insert: "1" },
+    ],
+  },
+  {
     name: "editing a dotted property list rechecks pairs across the dot",
     initial: '#("a" 0 1 (face bold))',
     edits: [
@@ -133,6 +296,26 @@ for (const { name, initial, edits } of [
       { startIndex: 23, remove: "", insert: " key", hasError: true },
       { startIndex: 27, remove: "", insert: " nil" },
       { startIndex: 15, remove: " . (bold key nil)", insert: " bold" },
+    ],
+  },
+  {
+    name: "a non-list property tail requires complete pairs regardless of the interval",
+    initial: '#("abc" 1 1 (face bold . other))',
+    edits: [
+      { startIndex: 8, remove: "1", insert: "0" },
+      { startIndex: 17, remove: " bold", insert: "", hasError: true },
+      { startIndex: 17, remove: "", insert: " bold" },
+      { startIndex: 8, remove: "0", insert: "1" },
+    ],
+  },
+  {
+    name: "changing the skip count moves the terminator or consumes the rest of the file",
+    initial: "'#@0\x1fx\x1fy",
+    edits: [
+      { startIndex: 3, remove: "0", insert: "1" },
+      { startIndex: 3, remove: "1", insert: "00" },
+      { startIndex: 3, remove: "00", insert: "" },
+      { startIndex: 3, remove: "", insert: "0" },
     ],
   },
   {
@@ -231,14 +414,15 @@ for (const { name, initial, edits } of [
     } of edits) {
       const end = startIndex + remove.length;
       assert.equal(source.slice(startIndex, end), remove);
+      const previous = source;
       source = source.slice(0, startIndex) + insert + source.slice(end);
       tree.edit({
         startIndex,
         oldEndIndex: end,
         newEndIndex: startIndex + insert.length,
-        startPosition: { row: 0, column: startIndex },
-        oldEndPosition: { row: 0, column: end },
-        newEndPosition: { row: 0, column: startIndex + insert.length },
+        startPosition: point(previous, startIndex),
+        oldEndPosition: point(previous, end),
+        newEndPosition: point(source, startIndex + insert.length),
       });
       tree = parser.parse(source, tree);
       const root = tree.rootNode;

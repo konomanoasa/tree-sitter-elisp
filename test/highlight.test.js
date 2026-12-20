@@ -93,6 +93,19 @@ t nil :key
   );
 });
 
+test("regexp dots distinguish wildcards, quoted characters and bracket literals", () => {
+  const spans = highlightedSpans(String.raw`(looking-at ".\\.[.]")`);
+  assert.deepEqual(
+    spans.filter(([text]) => text === "." || text === "\\\\"),
+    [
+      [".", "character.special"],
+      ["\\\\", "string.escape"],
+      [".", "string.escape"],
+      [".", "string.regexp"],
+    ],
+  );
+});
+
 test("definition, binding and control captures apply only in confirmed positions", () => {
   const spans = highlightedSpans(`(defun same (same &optional opt &rest rest)
   (let (bare (local same)) (if local (while opt rest) (cond (bare)))))
@@ -135,6 +148,45 @@ test("definition, binding and control captures apply only in confirmed positions
     assert.deepEqual(captures(name), [capture], name);
 });
 
+test("an interactive descriptor highlights expressions while a short if retains neutral names", () => {
+  const spans = highlightedSpans(
+    "(lambda () (interactive (if p x) (if p x))) (if (defun f () x))",
+  );
+  assert.deepEqual(
+    spans.filter(([name]) => ["if", "defun", "f"].includes(name)),
+    [
+      ["if", "keyword.conditional"],
+      ["if", "string.special.symbol"],
+      ["if", "string.special.symbol"],
+      ["defun", "string.special.symbol"],
+      ["f", "string.special.symbol"],
+    ],
+  );
+});
+
+test("only marker text gets a modifier capture inside parameter lists", () => {
+  const spans = highlightedSpans(
+    "(lambda (#:&rest \\&optional x #_&r\\est xs) &optional)",
+  );
+  assert.deepEqual(
+    spans.filter(([, capture]) => capture !== "punctuation.bracket"),
+    [
+      ["lambda", "keyword.function"],
+      ["#:", "punctuation.special"],
+      ["&amp;rest", "variable.parameter"],
+      ["\\&amp;", "string.escape"],
+      ["optional", "keyword.modifier"],
+      ["x", "variable.parameter"],
+      ["#_", "punctuation.special"],
+      ["&amp;r", "keyword.modifier"],
+      ["\\e", "string.escape"],
+      ["st", "keyword.modifier"],
+      ["xs", "variable.parameter"],
+      ["&amp;optional", "string.special.symbol"],
+    ],
+  );
+});
+
 test("numeric roles, characters and comment markers have individual captures", () => {
   assert.deepEqual(highlightedSpans("123.45e-67 #x+f ?a ;text"), [
     ["123", "number.float"],
@@ -150,6 +202,34 @@ test("numeric roles, characters and comment markers have individual captures", (
     ["a", "character"],
     [";", "comment"],
     ["text", "comment"],
+  ]);
+});
+
+test("each skip directive leaf has a comment capture through the actual terminator or EOF", () => {
+  assert.deepEqual(highlightedSpans("#@3 abc\x1fx #@00(1)"), [
+    ["#@", "comment"],
+    ["3", "comment"],
+    [" abc", "comment"],
+    ["\x1f", "comment"],
+    ["x", "string.special.symbol"],
+    ["#@00", "comment"],
+    ["(1)", "comment"],
+  ]);
+});
+
+test("the hash in an explicit radix belongs to the number even between label markers", () => {
+  assert.deepEqual(highlightedSpans("#16=#016R-ff #16#"), [
+    ["#", "punctuation.special"],
+    ["16", "label"],
+    ["=", "punctuation.special"],
+    ["#", "number"],
+    ["016", "number"],
+    ["R", "number"],
+    ["-", "number"],
+    ["ff", "number"],
+    ["#", "punctuation.special"],
+    ["16", "label"],
+    ["#", "punctuation.special"],
   ]);
 });
 

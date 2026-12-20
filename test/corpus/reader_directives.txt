@@ -6,7 +6,11 @@ Skipped data is layout even between quote and value
 
 (source_file
   (quote
-    (skipped_data)
+    (skipped_data
+      (skip_marker)
+      count: (skip_count)
+      body: (skipped_text)
+      (skip_terminator))
     value: (symbol)))
 
 ==================
@@ -16,8 +20,30 @@ The largest skip count leaves the form after the unit separator
 ---
 
 (source_file
-  (skipped_data)
+  (skipped_data
+    (skip_marker)
+    count: (skip_count)
+    body: (skipped_text)
+    (skip_terminator))
   (symbol))
+
+==================
+Omitted counts, empty bodies and EOF leave only the written parts
+==================
+#@#@0#@text
+---
+
+(source_file
+  (skipped_data
+    (skip_marker)
+    (skip_terminator))
+  (skipped_data
+    (skip_marker)
+    count: (skip_count)
+    (skip_terminator))
+  (skipped_data
+    (skip_marker)
+    body: (skipped_text)))
 
 ==================
 A skip count above the signed 64-bit limit requires recovery at EOF
@@ -36,7 +62,9 @@ a #@009223372036854775808 ignored ( " [
 
 (source_file
   (symbol)
-  (skip_to_end))
+  (skip_to_end
+    (skip_marker)
+    body: (skipped_text)))
 
 ==================
 Dispatch spelling inside string content is literal
