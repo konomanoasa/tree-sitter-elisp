@@ -6,13 +6,17 @@ Read prefixes preserve names and function quotation
 ---
 
 (source_file
-  (comment)
+  (comment
+    (comment_marker)
+    (comment_text))
   (function_quote
     value: (symbol))
   (symbol)
   (symbol)
-  (uninterned_symbol)
-  (literal_symbol)
+  (uninterned_symbol
+    name: (symbol_name))
+  (literal_symbol
+    name: (symbol_name))
   (uninterned_symbol)
   (literal_symbol)
   (load_file_name))
@@ -24,12 +28,24 @@ Radix and sign determine which digits belong to an integer
 ---
 
 (source_file
-  (radix_integer)
-  (radix_integer)
-  (radix_integer)
-  (radix_integer)
-  (radix_integer)
-  (radix_integer)
+  (radix_integer
+    (radix_prefix)
+    (number_digits))
+  (radix_integer
+    (radix_prefix)
+    (number_digits))
+  (radix_integer
+    (radix_prefix)
+    (number_digits))
+  (radix_integer
+    (radix_prefix)
+    (number_digits))
+  (radix_integer
+    (radix_prefix)
+    (number_digits))
+  (radix_integer
+    (radix_prefix)
+    (number_digits))
   (symbol))
 
 ==================
@@ -38,6 +54,8 @@ Digit outside the base requires recovery
 ==================
 #2r102
 ---
+
+
 
 ==================
 Largest label with leading zeroes defines and references a circular list
@@ -60,12 +78,16 @@ Definition one above the largest label requires recovery
 #2305843009213693952=x
 ---
 
+
+
 ==================
 Reference one above the largest label requires recovery
 :error
 ==================
 #02305843009213693952#
 ---
+
+
 
 ==================
 Symbols starting with an at sign or exclamation mark may touch a reference
@@ -86,6 +108,33 @@ Symbols starting with an at sign or exclamation mark may touch a reference
     (symbol)))
 
 ==================
+Reader prefixes and opening brackets have separate ranges
+:cst
+==================
+#("") #[nil (a) nil] :keyword
+---
+
+0:0  - 0:29   source_file
+0:0  - 0:5      propertized_string
+0:0  - 0:1        "#"
+0:1  - 0:2        "("
+0:2  - 0:4        text: string
+0:2  - 0:3          "\""
+0:3  - 0:4          "\""
+0:4  - 0:5        ")"
+0:6  - 0:20     function_object
+0:6  - 0:7        "#"
+0:7  - 0:8        "["
+0:8  - 0:11       nil `nil`
+0:12 - 0:15       list
+0:12 - 0:13         "("
+0:13 - 0:14         symbol `a`
+0:14 - 0:15         ")"
+0:16 - 0:19       nil `nil`
+0:19 - 0:20       "]"
+0:21 - 0:29     keyword `:keyword`
+
+==================
 Text property intervals and records retain their fields
 ==================
 #("a" 0 1 (face bold)) #s(tag x)
@@ -96,8 +145,10 @@ Text property intervals and records retain their fields
     text: (string
       (string_content))
     (text_property
-      start: (integer)
-      end: (integer)
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
       properties: (list
         (symbol)
         (symbol))))
@@ -117,19 +168,25 @@ Text properties count each nested value once and ignore comments
     text: (string
       (string_content))
     (text_property
-      start: (integer)
-      end: (integer)
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
       properties: (list
         (symbol)
-        (comment)
+        (comment
+          (comment_marker)
+          (comment_text))
         (list
           (symbol))
         (symbol)
         (string
           (string_content))))
     (text_property
-      start: (integer)
-      end: (integer)
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
       properties: (list))))
 
 ==================
@@ -143,8 +200,10 @@ Property names and values can span dotted tails and label definitions
     text: (string
       (string_content))
     (text_property
-      start: (integer)
-      end: (integer)
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
       properties: (list
         (symbol)
         tail: (object_definition
@@ -153,8 +212,10 @@ Property names and values can span dotted tails and label definitions
             (symbol)
             tail: (nil)))))
     (text_property
-      start: (integer)
-      end: (integer)
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
       properties: (list
         (symbol)
         tail: (object_reference
@@ -167,12 +228,16 @@ A property list requires a value for its first name
 #("abc" 0 1 (face))
 ---
 
+
+
 ==================
 A label definition cannot hide a missing final property value
 :error
 ==================
 #("abc" 0 1 #1=(face bold help-echo))
 ---
+
+
 
 ==================
 A dotted continuation must complete the property pairs
@@ -181,12 +246,16 @@ A dotted continuation must complete the property pairs
 #("abc" 0 1 (face . (bold help-echo)))
 ---
 
+
+
 ==================
 A non-list tail cannot terminate a complete property pair
 :error
 ==================
 #("abc" 0 1 (face bold . other))
 ---
+
+
 
 ==================
 Nested definitions supply the text of a propertized string
@@ -203,8 +272,10 @@ Nested definitions supply the text of a propertized string
         value: (string
           (string_content))))
     (text_property
-      start: (integer)
-      end: (integer)
+      start: (integer
+        (number_digits))
+      end: (integer
+        (number_digits))
       properties: (nil))))
 
 ==================
@@ -213,6 +284,8 @@ A definition of another object cannot supply the text of a propertized string
 ==================
 #(#1=0)
 ---
+
+
 
 ==================
 Bit vector lengths and function object slots
@@ -224,14 +297,16 @@ Bit vector lengths and function object slots
   (bool_vector
     length: (integer)
     data: (string
-      (escape_sequence)))
+      (escape_sequence
+        digits: (octal_digits))))
   (bool_vector
     data: (string))
   (function_object
     (nil)
     (string)
     (vector)
-    (integer)))
+    (integer
+      (number_digits))))
 
 ==================
 Bit vector data must immediately follow its length
@@ -240,12 +315,16 @@ Bit vector data must immediately follow its length
 #&1 "a"
 ---
 
+
+
 ==================
 Missing property list requires recovery
 :error
 ==================
 #("a" 0 1)
 ---
+
+
 
 ==================
 Label marker must immediately follow its digits
@@ -254,6 +333,8 @@ Label marker must immediately follow its digits
 #1 =a
 ---
 
+
+
 ==================
 Printed unreadable objects require recovery
 :error
@@ -261,12 +342,16 @@ Printed unreadable objects require recovery
 #<buffer sample>
 ---
 
+
+
 ==================
 Unknown dispatch spelling requires recovery
 :error
 ==================
 #f(display-only)
 ---
+
+
 
 ==================
 Labels preserve expression, candidate and data contexts without resolving references

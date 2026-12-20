@@ -8,19 +8,29 @@ t \t nil n\il : :key \:foo :a\ b 'nil () nil+ true a:b #::key #_nil
   (t)
   (t)
   (nil)
-  (nil)
+  (nil
+    part: (symbol_text)
+    part: (symbol_escape)
+    part: (symbol_text))
   (keyword)
   (keyword)
-  (keyword)
-  (keyword)
+  (keyword
+    part: (symbol_escape)
+    part: (symbol_text))
+  (keyword
+    part: (symbol_text)
+    part: (symbol_escape)
+    part: (symbol_text))
   (quote
     value: (nil))
   (list)
   (symbol)
   (symbol)
   (symbol)
-  (uninterned_symbol)
-  (literal_symbol))
+  (uninterned_symbol
+    name: (symbol_name))
+  (literal_symbol
+    name: (symbol_name)))
 
 ==================
 Numbers require the entire unescaped atom
@@ -29,16 +39,29 @@ Numbers require the entire unescaped atom
 ---
 
 (source_file
-  (integer)
-  (float)
-  (float)
-  (float)
-  (float)
+  (integer
+    (number_digits))
+  (float
+    (number_digits))
+  (float
+    (number_digits)
+    (number_digits))
+  (float
+    (number_digits)
+    (special_value))
+  (float
+    (number_digits)
+    (number_digits)
+    (special_value))
   (symbol)
   (symbol)
+  (symbol
+    (symbol_escape))
   (symbol)
-  (symbol)
-  (symbol))
+  (symbol
+    (symbol_text)
+    (symbol_escape)
+    (symbol_text)))
 
 ==================
 Characters own their modifiers and punctuation
@@ -47,14 +70,26 @@ Characters own their modifiers and punctuation
 ---
 
 (source_file
-  (character)
-  (character)
-  (character)
-  (character)
-  (character)
-  (character)
-  (character)
-  (character))
+  (character
+    (character_content))
+  (character
+    (escape_sequence))
+  (character
+    (character_content))
+  (character
+    (escape_sequence
+      value: (escape_sequence
+        value: (escape_character))))
+  (character
+    (escape_sequence
+      name: (character_name)))
+  (character
+    (escape_sequence
+      digits: (hex_digits)))
+  (character
+    (character_content))
+  (character
+    (character_content)))
 
 ==================
 Character followed by a symbol constituent is rejected
@@ -62,6 +97,8 @@ Character followed by a symbol constituent is rejected
 ==================
 ?ab
 ---
+
+
 
 ==================
 Strings keep escapes and semicolons inside quotes
@@ -73,12 +110,17 @@ Strings keep escapes and semicolons inside quotes
   (string
     (string_content)
     (escape_sequence)
+    (escape_sequence
+      digits: (hex_digits))
     (escape_sequence)
-    (escape_sequence)
-    (escape_sequence)
-    (escape_sequence)
+    (escape_sequence
+      digits: (hex_digits))
+    (escape_sequence
+      digits: (hex_digits))
     (escape_sequence))
-  (comment))
+  (comment
+    (comment_marker)
+    (comment_text)))
 
 ==================
 Incomplete Unicode escape requires recovery
@@ -86,6 +128,8 @@ Incomplete Unicode escape requires recovery
 ==================
 "\u123"
 ---
+
+
 
 ==================
 Raw space and tab characters may immediately precede a symbol
@@ -95,9 +139,11 @@ Raw space and tab characters may immediately precede a symbol
 
 (source_file
   (list
-    (character)
+    (character
+      (character_content))
     (symbol)
-    (character)
+    (character
+      (character_content))
     (symbol)))
 
 ==================
@@ -108,9 +154,14 @@ Unicode control names with parenthesized aliases work in strings and characters
 
 (source_file
   (string
-    (escape_sequence)
-    (escape_sequence))
-  (character))
+    (escape_sequence
+      name: (character_name))
+    (escape_sequence
+      value: (escape_sequence
+        name: (character_name))))
+  (character
+    (escape_sequence
+      name: (character_name))))
 
 ==================
 Alternative ASCII names accept the modifiers of the character they denote
@@ -120,9 +171,15 @@ Alternative ASCII names accept the modifiers of the character they denote
 
 (source_file
   (string
-    (escape_sequence)
-    (escape_sequence)
-    (escape_sequence)))
+    (escape_sequence
+      value: (escape_sequence
+        name: (character_name)))
+    (escape_sequence
+      value: (escape_sequence
+        name: (character_name)))
+    (escape_sequence
+      value: (escape_sequence
+        name: (character_name)))))
 
 ==================
 One period may follow the digits of a hexadecimal character name
@@ -132,8 +189,11 @@ One period may follow the digits of a hexadecimal character name
 
 (source_file
   (string
-    (escape_sequence))
-  (character))
+    (escape_sequence
+      digits: (hex_digits)))
+  (character
+    (escape_sequence
+      digits: (hex_digits))))
 
 ==================
 A second period is invalid in a hexadecimal character name
@@ -142,6 +202,8 @@ A second period is invalid in a hexadecimal character name
 "\N{U+41..}"
 ---
 
+
+
 ==================
 A repeated control modifier on a letter is invalid in a string
 :error
@@ -149,12 +211,16 @@ A repeated control modifier on a letter is invalid in a string
 "\C-\C-a"
 ---
 
+
+
 ==================
 A nested super modifier cannot be stored in a string
 :error
 ==================
 "\C-\s-a"
 ---
+
+
 
 ==================
 Top-level space escape leaves a following hyphen in string content
@@ -166,4 +232,7 @@ Top-level space escape leaves a following hyphen in string content
   (string
     (escape_sequence)
     (string_content))
-  (character))
+  (character
+    (escape_sequence
+      value: (escape_sequence
+        value: (escape_character)))))

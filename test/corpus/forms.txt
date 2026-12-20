@@ -13,7 +13,9 @@ Comment at the end of the input
 ---
 
 (source_file
-  (comment))
+  (comment
+    (comment_marker)
+    (comment_text)))
 
 ==================
 Comments separate forms and survive inside lists
@@ -26,10 +28,14 @@ Comments separate forms and survive inside lists
 (source_file
   (quote
     value: (symbol))
-  (comment)
+  (comment
+    (comment_marker)
+    (comment_text))
   (list
     (symbol)
-    (comment)
+    (comment
+      (comment_marker)
+      (comment_text))
     (symbol)))
 
 ==================
@@ -79,15 +85,20 @@ Comments and empty parameter forms preserve the positions of nested definitions
 (source_file
   (defun_form
     head: (symbol)
-    (comment)
+    (comment
+      (comment_marker)
+      (comment_text))
     name: (symbol)
-    (comment)
+    (comment
+      (comment_marker)
+      (comment_text))
     parameters: (nil)
     body: (defun_form
       head: (symbol)
       name: (symbol)
       parameters: (parameter_list)
-      body: (integer))
+      body: (integer
+        (number_digits)))
     body: (symbol)))
 
 ==================
@@ -218,7 +229,8 @@ Macro bodies and lambda expressions keep their own header positions
       (symbol)
       (list
         (symbol)
-        (integer)))
+        (integer
+          (number_digits))))
     body: (list
       (symbol)))
   (function_quote
@@ -262,7 +274,8 @@ Variable definitions retain omitted and explicit initializers and option pairs
   (defcustom_form
     head: (symbol)
     name: (symbol)
-    value: (integer)
+    value: (integer
+      (number_digits))
     documentation: (string
       (string_content))
     option: (keyword)
@@ -290,7 +303,8 @@ Malformed argument lists and unmatched options are readable data
   (list
     (symbol)
     (symbol)
-    (integer)
+    (integer
+      (number_digits))
     (string
       (string_content))
     (keyword)))
@@ -308,26 +322,35 @@ Numbers and longer symbols in name and nil positions keep whole atoms in data
     (list
       (symbol)
       (symbol)
-      (float))
+      (float
+        (number_digits)
+        (number_digits)))
     (symbol))
   (list
     (symbol)
     (list
       (list
-        (float)
-        (integer))
-      (integer))
+        (float
+          (number_digits))
+        (integer
+          (number_digits)))
+      (integer
+        (number_digits)))
     (symbol))
   (list
     (symbol)
     (symbol)
-    (symbol))
+    (symbol
+      (symbol_text)
+      (symbol_escape)
+      (symbol_text)))
   (list
     (symbol)
     (list
       (symbol)
       (list
-        (integer))
+        (integer
+          (number_digits)))
       (symbol))))
 
 ==================
@@ -369,7 +392,8 @@ Direct lambda calls and unresolved argument positions have different roles
       parameters: (parameter_list
         parameter: (symbol))
       body: (symbol))
-    (integer))
+    (integer
+      (number_digits)))
   (list
     (symbol)
     (list
@@ -378,7 +402,8 @@ Direct lambda calls and unresolved argument positions have different roles
         (list
           (symbol))
         (symbol))
-      (integer)))
+      (integer
+        (number_digits))))
   (list
     (symbol)
     (defvar_or_list
@@ -434,7 +459,8 @@ Unknown and quoted binding lists do not assert local variables
       (list
         (list
           (symbol)
-          (integer)))
+          (integer
+            (number_digits))))
       (symbol)))
   (quote
     value: (list

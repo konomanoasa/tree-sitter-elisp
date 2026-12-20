@@ -56,13 +56,14 @@ t nil :key
 (looking-at "[a-z]")
 (looking-at "^\\(x\\)\\1\\{2\\}$")`);
   for (const [text, expected] of [
-    [String.raw`\056`, "string.escape"],
+    ["\\", "string.escape"],
+    ["056", "string.escape"],
     ["+", "operator"],
-    ["; comment", "comment"],
+    [" comment", "comment"],
     ["t", "constant.builtin"],
     ["nil", "constant.builtin"],
     [":key", "keyword"],
-    [";", "string"],
+
     ["a", "string.regexp"],
     ["-", "operator"],
     ["z", "string.regexp"],
@@ -76,6 +77,13 @@ t nil :key
       spans.filter(([value]) => value === text),
       [[text, expected]],
     );
+  assert.deepEqual(
+    spans.filter(([value]) => value === ";"),
+    [
+      [";", "comment"],
+      [";", "string"],
+    ],
+  );
   assert.deepEqual(
     spans.filter(([value]) => value === "["),
     [
@@ -125,4 +133,61 @@ test("definition, binding and control captures apply only in confirmed positions
     ["&amp;rest", "keyword.modifier"],
   ])
     assert.deepEqual(captures(name), [capture], name);
+});
+
+test("numeric roles, characters and comment markers have individual captures", () => {
+  assert.deepEqual(highlightedSpans("123.45e-67 #x+f ?a ;text"), [
+    ["123", "number.float"],
+    [".", "number.float"],
+    ["45", "number.float"],
+    ["e", "number.float"],
+    ["-", "number.float"],
+    ["67", "number.float"],
+    ["#x", "number"],
+    ["+", "number"],
+    ["f", "number"],
+    ["?", "character"],
+    ["a", "character"],
+    [";", "comment"],
+    ["text", "comment"],
+  ]);
+});
+
+test("a reader hash and its opening bracket have separate highlights", () => {
+  const spans = highlightedSpans('#("") #[nil (a) nil]');
+  assert.deepEqual(
+    spans.filter(([, capture]) =>
+      ["punctuation.special", "punctuation.bracket"].includes(capture),
+    ),
+    [
+      ["#", "punctuation.special"],
+      ["(", "punctuation.bracket"],
+      [")", "punctuation.bracket"],
+      ["#", "punctuation.special"],
+      ["[", "punctuation.bracket"],
+      ["(", "punctuation.bracket"],
+      [")", "punctuation.bracket"],
+      ["]", "punctuation.bracket"],
+    ],
+  );
+});
+
+test("reader prefixes stay distinct from symbols and names in definitions", () => {
+  const spans = highlightedSpans("#:foo #_bar :key (defun #_fun (#:arg) nil)");
+  assert.deepEqual(
+    spans.filter(([text]) =>
+      ["#:", "#_", "foo", "bar", ":key", "fun", "arg"].includes(text),
+    ),
+    [
+      ["#:", "punctuation.special"],
+      ["foo", "string.special.symbol"],
+      ["#_", "punctuation.special"],
+      ["bar", "string.special.symbol"],
+      [":key", "keyword"],
+      ["#_", "punctuation.special"],
+      ["fun", "function"],
+      ["#:", "punctuation.special"],
+      ["arg", "variable.parameter"],
+    ],
+  );
 });

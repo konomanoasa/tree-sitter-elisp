@@ -44,7 +44,9 @@ Reader escape used as a wildcard keeps its four source bytes
 0:13 - 0:18           regexp_branch
 0:13 - 0:18             regexp_repetition
 0:13 - 0:17               operand: regexp_wildcard
-0:13 - 0:17                 escape_sequence `\\056`
+0:13 - 0:17                 escape_sequence
+0:13 - 0:14                   "\\"
+0:14 - 0:17                   digits: octal_digits `056`
 0:17 - 0:18               quantifier: regexp_quantifier
 0:17 - 0:18                 operator: regexp_operator `+`
 0:18 - 0:19         "\""
@@ -63,10 +65,12 @@ Alternative ASCII names act as the regexp characters they denote
       pattern: (regexp
         (regexp_branch
           (regexp_bracket
-            opening: (escape_sequence)
+            opening: (escape_sequence
+              name: (character_name))
             (regexp_character))
           (regexp_wildcard
-            (escape_sequence)))))))
+            (escape_sequence
+              name: (character_name))))))))
 
 ==================
 Bracket ranges and named classes own their source
@@ -86,11 +90,7 @@ Bracket ranges and named classes own their source
               end: (regexp_character))
             (regexp_named_class
               name: (regexp_class_name
-                (regexp_letter)
-                (regexp_letter)
-                (regexp_letter)
-                (regexp_letter)
-                (regexp_letter)))))))))
+                (regexp_letters)))))))))
 
 ==================
 Invalid patterns and ordinary strings preserve the host language
@@ -275,7 +275,8 @@ A hex escape carrying the shift bit supplies a regexp class code
         (regexp_branch
           (regexp_character_class
             (escape_sequence)
-            (escape_sequence)))))))
+            (escape_sequence
+              digits: (hex_digits))))))))
 
 ==================
 Numbered groups, syntax classes and assertions precede an optional bounded repetition
@@ -292,7 +293,7 @@ Numbered groups, syntax classes and assertions precede an optional bounded repet
           (regexp_group
             (escape_sequence)
             number: (regexp_count
-              (regexp_digit))
+              (regexp_digits))
             body: (regexp
               (regexp_branch
                 (regexp_character_class
@@ -318,9 +319,9 @@ Numbered groups, syntax classes and assertions precede an optional bounded repet
               (regexp_interval
                 (escape_sequence)
                 minimum: (regexp_count
-                  (regexp_digit))
+                  (regexp_digits))
                 maximum: (regexp_count
-                  (regexp_digit))
+                  (regexp_digits))
                 (escape_sequence)))
             quantifier: (regexp_quantifier
               operator: (regexp_operator))))))))
@@ -403,8 +404,7 @@ A group number starting with zero makes only that argument an ordinary string
           (regexp_group
             (escape_sequence)
             number: (regexp_count
-              (regexp_digit)
-              (regexp_digit))
+              (regexp_digits))
             body: (regexp
               (regexp_branch
                 (regexp_literal

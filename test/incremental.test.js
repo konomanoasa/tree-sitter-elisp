@@ -5,6 +5,16 @@ import { createParser } from "./support/parser.js";
 
 for (const { name, initial, edits } of [
   {
+    name: "extending a numeric atom into a symbol and restoring a comment body",
+    initial: "1.2e-3 ;x",
+    edits: [
+      { startIndex: 6, remove: "", insert: "z" },
+      { startIndex: 6, remove: "z", insert: "" },
+      { startIndex: 8, remove: "x", insert: "" },
+      { startIndex: 8, remove: "", insert: "x" },
+    ],
+  },
+  {
     name: "changing a condition into a sequence updates field roles after incomplete edits",
     initial: "(if p a b)",
     edits: [
@@ -98,6 +108,20 @@ for (const { name, initial, edits } of [
       { startIndex: 0, remove: ":", insert: "" },
       { startIndex: 3, remove: "", insert: "s" },
       { startIndex: 3, remove: "s", insert: "" },
+    ],
+  },
+  {
+    name: "removing and separating reader prefixes changes list and vector boundaries",
+    initial: '#("") #[nil (a) nil]',
+    edits: [
+      { startIndex: 0, remove: "#", insert: "" },
+      { startIndex: 0, remove: "", insert: "#" },
+      { startIndex: 1, remove: "", insert: " ", hasError: true },
+      { startIndex: 1, remove: " ", insert: "" },
+      { startIndex: 6, remove: "#", insert: "" },
+      { startIndex: 6, remove: "", insert: "#" },
+      { startIndex: 7, remove: "", insert: " ", hasError: true },
+      { startIndex: 7, remove: " ", insert: "" },
     ],
   },
   {

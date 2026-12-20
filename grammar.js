@@ -10,6 +10,16 @@ const symbolThroughBackslash = seq(optional(choice(".", symbolPattern)), "\\");
 const integerPattern = /[+-]?[0-9]+\.?/;
 const floatPattern =
   /[+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)[eE](?:[+-]?[0-9]+|\+(?:INF|NaN))|[0-9]*\.[0-9]+)/;
+const modifiedEscape = ($, nested, extra) =>
+  seq(
+    choice(
+      ...["\\C-", "\\M-", "\\S-", "\\^", ...extra].map((x) =>
+        token.immediate(x),
+      ),
+    ),
+    field("value", choice(nested, $.escape_character)),
+  );
+const sign = () => optional(choice(token.immediate("+"), token.immediate("-")));
 const prefix = (marker, value) => seq(marker, field("value", value));
 function comma($, marker, outer, nested) {
   return choice(
@@ -35,7 +45,7 @@ const definition = ($, value) =>
 const stringLiteral = ($, open) =>
   seq(
     open,
-    repeat(choice($.string_content, $.escape_sequence)),
+    repeat(choice($.string_content, seq($._escape_start, $._escape_body))),
     token.immediate('"'),
   );
 
@@ -110,7 +120,7 @@ const functionDefinition =
       : $.parameter_list;
     const signature = role(
       "parameters",
-      choice(parameters, $.nil, $._rejected_symbol),
+      choice(parameters, $._nil, $._rejected_symbol),
     );
     return seq(
       kind === "lambda" ? signature : seq(role("name", $._name), signature),
@@ -132,7 +142,7 @@ function letForm({ $, role, expression, candidate }) {
     ? alias($._possible_bindings, $.list)
     : $.binding_list;
   return seq(
-    role("bindings", choice(bindings, $.nil)),
+    role("bindings", choice(bindings, $._nil)),
     repeat(role("body", expression)),
   );
 }
@@ -411,13 +421,14 @@ const skips = ($) => repeat(alias($._rx_skip, $.escape_sequence));
 function unit($, key, spelling, fieldName = "") {
   const leaf = choice(
     alias($[`_rx_${key}`], spelling),
-    alias($[`_rx_escaped_${key}`], $.escape_sequence),
+    seq($[`_rx_escaped_${key}`], $._escape_body),
   );
   return seq(fieldName ? field(fieldName, leaf) : leaf, skips($));
 }
 const escapedCode = ($, kind, code, fieldName = "") =>
   seq(
-    alias($[`_rx_slash_${kind}`], $.escape_sequence),
+    $[`_rx_slash_${kind}`],
+    $._escape_body,
     skips($),
     unit($, "code", code, fieldName),
   );
@@ -442,21 +453,39 @@ export default grammar({
     $._closing_dot,
     // State marker only. The scanner never emits it.
     $._tail_end,
-    $.character,
-    $.escape_sequence,
-    $.radix_integer,
+    $._character_start,
+    $.character_content,
+    $.escape_character,
+    $._escape_start,
+    $.radix_prefix,
+    $._integer_start,
+    $._dotted_integer_start,
+    $._float_start,
+    $._scientific_start,
     $._label_marker,
     $._label_end,
     $._bool_marker,
+    $._collection_marker,
+    $._record_marker,
+    $._char_table_marker,
     $._subtable_1,
     $._subtable_2,
     $._subtable_3,
     $._subtable_other,
-    $._nul_symbol_suffix,
-    $.uninterned_symbol,
-    $.literal_symbol,
+    $._escaped_symbol_start,
+    $._escaped_keyword_start,
+    $._escaped_nil_start,
+    $._escaped_name_start,
+    $.symbol_text,
+    $.symbol_escape,
+    $._symbol_end,
+    $._uninterned_prefix,
+    $._literal_prefix,
+    $.symbol_name,
     $.string_content,
-    $.comment,
+    $.comment_marker,
+    $.comment_text,
+    $._comment_end,
     $.skipped_data,
     $.skip_to_end,
     $._before_list,
@@ -534,6 +563,62 @@ export default grammar({
         seq("(", alias("interactive", $.symbol), repeat($._form), ")"),
       ),
     ...callRules,
+    comment: ($) =>
+      seq($.comment_marker, optional($.comment_text), $._comment_end),
+    character: ($) =>
+      seq(
+        alias($._character_start, "?"),
+        choice($.character_content, $._character_escape),
+      ),
+    _character_escape: ($) =>
+      choice($._plain_escape, alias($._modified_character, $.escape_sequence)),
+    _modified_character: ($) =>
+      modifiedEscape($, $._character_escape, ["\\A-", "\\H-", "\\s-"]),
+    _escape_body: ($) => choice($._plain_escape, $.escape_sequence),
+    _plain_escape: ($) =>
+      choice(
+        alias(
+          token.immediate(seq("\\", choice(/[^0-7xuUN^CMS]/, "\0"))),
+          $.escape_sequence,
+        ),
+        alias($._numeric_or_named_escape, $.escape_sequence),
+      ),
+    escape_sequence: ($) => modifiedEscape($, $._escape_body, []),
+    _numeric_or_named_escape: ($) =>
+      choice(
+        seq(token.immediate("\\"), field("digits", $.octal_digits)),
+        seq(token.immediate("\\x"), field("digits", $.hex_digits)),
+        seq(
+          token.immediate("\\u"),
+          field(
+            "digits",
+            alias(token.immediate(/[0-9A-Fa-f]{4}/), $.hex_digits),
+          ),
+        ),
+        seq(
+          token.immediate("\\U"),
+          field(
+            "digits",
+            alias(token.immediate(/[0-9A-Fa-f]{8}/), $.hex_digits),
+          ),
+        ),
+        seq(
+          token.immediate("\\N"),
+          field("opening", token.immediate("{")),
+          choice(
+            field("name", $.character_name),
+            seq(
+              token.immediate("U+"),
+              field("digits", $.hex_digits),
+              optional(token.immediate(".")),
+            ),
+          ),
+          field("closing", token.immediate("}")),
+        ),
+      ),
+    octal_digits: () => token.immediate(/[0-7]{1,3}/),
+    hex_digits: () => token.immediate(/[0-9a-fA-F]+/),
+    character_name: () => token.immediate(/[A-Za-z0-9 \t\n\v\f\r()-]+/),
     _regexp_string: ($) =>
       seq(
         alias($._string_quote, '"'),
@@ -626,7 +711,7 @@ export default grammar({
       ),
     _regexp_interval_rest: ($) =>
       seq(unit($, "comma", ","), optional(field("maximum", $.regexp_count))),
-    regexp_count: ($) => repeat1(unit($, "digit", $.regexp_digit)),
+    regexp_count: ($) => repeat1(unit($, "digit", $.regexp_digits)),
     regexp_bracket: ($) =>
       seq(
         unit($, "set_open", "[", "opening"),
@@ -648,7 +733,7 @@ export default grammar({
         unit($, "colon", ":"),
         unit($, "set_close", "]"),
       ),
-    regexp_class_name: ($) => repeat1(unit($, "letter", $.regexp_letter)),
+    regexp_class_name: ($) => repeat1(unit($, "letter", $.regexp_letters)),
     regexp_assertion: ($) =>
       choice(
         escapedCode($, "assertion", $.regexp_assertion_code),
@@ -680,16 +765,59 @@ export default grammar({
     _symbol: ($) =>
       choice(
         $.symbol,
-        alias($._symbol_with_nul, $.symbol),
+        alias($._escaped_symbol, $.symbol),
         $.uninterned_symbol,
         $.literal_symbol,
         alias("##", $.symbol),
         alias($._closing_dot, $.symbol),
         $.t,
-        $.nil,
+        $._nil,
         $._keyword,
       ),
-    _keyword: ($) => choice($.keyword, alias($._keyword_with_nul, $.keyword)),
+    uninterned_symbol: ($) =>
+      choice(
+        field("prefix", "#:"),
+        seq(
+          field("prefix", alias($._uninterned_prefix, "#:")),
+          field(
+            "name",
+            choice($.symbol_name, alias($._escaped_name, $.symbol_name)),
+          ),
+        ),
+      ),
+    literal_symbol: ($) =>
+      choice(
+        field("prefix", "#_"),
+        seq(
+          field("prefix", alias($._literal_prefix, "#_")),
+          field(
+            "name",
+            choice($.symbol_name, alias($._escaped_name, $.symbol_name)),
+          ),
+        ),
+      ),
+    _literal_nil: ($) =>
+      seq(
+        field("prefix", "#_"),
+        field(
+          "name",
+          choice(
+            alias(token.immediate("nil"), $.symbol_name),
+            alias($._escaped_nil, $.symbol_name),
+          ),
+        ),
+      ),
+    _keyword: ($) => choice($.keyword, alias($._escaped_keyword, $.keyword)),
+    _nil: ($) => choice($.nil, alias($._escaped_nil, $.nil)),
+    _escaped_symbol: ($) => seq($._escaped_symbol_start, $._symbol_parts),
+    _escaped_keyword: ($) => seq($._escaped_keyword_start, $._symbol_parts),
+    _escaped_nil: ($) => seq($._escaped_nil_start, $._symbol_parts),
+    _escaped_name: ($) => seq($._escaped_name_start, $._symbol_parts),
+    _symbol_parts: ($) =>
+      seq(
+        repeat1(field("part", choice($.symbol_text, $.symbol_escape))),
+        $._symbol_end,
+      ),
     _non_list_form: ($) => choice($._literal, $.function_quote),
     _literal: ($) =>
       choice(
@@ -742,9 +870,22 @@ export default grammar({
         alias($._label_end, "#"),
       ),
     label: () => token.immediate(/[0-9]+/),
-    record: ($) => seq("#s(", field("type", $._form), repeat($._form), ")"),
+    record: ($) =>
+      seq(
+        alias($._record_marker, "#s"),
+        token.immediate("("),
+        field("type", $._form),
+        repeat($._form),
+        ")",
+      ),
     propertized_string: ($) =>
-      seq("#(", field("text", $._string_value), repeat($.text_property), ")"),
+      seq(
+        alias($._collection_marker, "#"),
+        token.immediate("("),
+        field("text", $._string_value),
+        repeat($.text_property),
+        ")",
+      ),
     _string_value: ($) =>
       choice(
         $.string,
@@ -772,8 +913,8 @@ export default grammar({
     _even_property_tail: ($) =>
       choice(
         alias($._even_property_list, $.list),
-        $.nil,
-        alias(/#_\\?n\\?i\\?l/, $.literal_symbol),
+        $._nil,
+        alias($._literal_nil, $.literal_symbol),
         $.load_file_name,
         $.quote,
         $.function_quote,
@@ -801,7 +942,8 @@ export default grammar({
     _table_slots_16: ($) => copies(16, $._form),
     char_table: ($) =>
       seq(
-        "#^[",
+        alias($._char_table_marker, "#^"),
+        token.immediate("["),
         copies(4, $._form),
         copies(4, $._table_slots_16),
         repeat($._form),
@@ -813,7 +955,8 @@ export default grammar({
       const slots128 = copies(8, slots16);
       const table = (open, slots) =>
         seq(
-          alias(open, "#^^["),
+          alias(open, "#^^"),
+          token.immediate("["),
           field("depth", $._form),
           field("minimum", $._form),
           slots,
@@ -828,24 +971,59 @@ export default grammar({
     },
     function_object: ($) =>
       seq(
-        "#[",
+        alias($._collection_marker, "#"),
+        token.immediate("["),
         copies(3, $._form),
         optional(seq($._form, optional(seq($._form, optional($._form))))),
         "]",
       ),
-    integer: () => integerPattern,
-    float: () => floatPattern,
+    integer: ($) =>
+      choice(
+        seq($._integer_start, sign(), $.number_digits),
+        seq(
+          $._dotted_integer_start,
+          sign(),
+          $.number_digits,
+          token.immediate("."),
+        ),
+      ),
+    radix_integer: ($) =>
+      seq(
+        $.radix_prefix,
+        sign(),
+        alias(token.immediate(/[0-9a-zA-Z]+/), $.number_digits),
+      ),
+    number_digits: () => token.immediate(/[0-9]+/),
+    float: ($) =>
+      choice(
+        seq($._float_start, sign(), $._fractional),
+        seq(
+          $._scientific_start,
+          sign(),
+          choice(
+            $._fractional,
+            seq($.number_digits, optional(token.immediate("."))),
+          ),
+          $._exponent,
+        ),
+      ),
+    _fractional: ($) =>
+      seq(optional($.number_digits), token.immediate("."), $.number_digits),
+    _exponent: ($) =>
+      seq(
+        choice(token.immediate("e"), token.immediate("E")),
+        choice(
+          seq(sign(), $.number_digits),
+          seq(token.immediate("+"), $.special_value),
+        ),
+      ),
+    special_value: () => token.immediate(choice("INF", "NaN")),
     // Hidden spellings tie with the earlier visible tokens and beat later ones.
     _number_spelling: () => token(choice(integerPattern, floatPattern)),
     t: () => /\\?t/,
     nil: () => /\\?n\\?i\\?l/,
     keyword: () => keywordPattern,
-    _keyword_with_nul: ($) =>
-      seq(token(seq(keywordPattern, "\\")), $._nul_symbol_suffix),
     symbol: () => symbolPattern,
-    _symbol_with_nul: ($) =>
-      seq($._symbol_through_backslash, $._nul_symbol_suffix),
-    _symbol_through_backslash: () => token(symbolThroughBackslash),
     _symbol_spelling: () =>
       token(choice(symbolPattern, symbolThroughBackslash)),
     _unmatchable: () => token(seq(/[\s\S]/, /[^\s\S]/)),

@@ -336,12 +336,20 @@ static int32_t escape_value(TSLexer *lexer, bool character) {
   return INVALID_UNIT;
 }
 
+static int32_t take_scalar(TSLexer *lexer) {
+  int32_t first = lexer->lookahead;
+  lexer->advance(lexer, false);
+  if (first < 0xd800 || first > 0xdbff) return first;
+  int32_t low = lexer->lookahead;
+  if (low < 0xdc00 || low > 0xdfff) return first;
+  lexer->advance(lexer, false);
+  return 0x10000 + ((first - 0xd800) << 10) + (low - 0xdc00);
+}
+
 static int32_t string_unit(TSLexer *lexer) {
   if (lexer->eof(lexer) || lexer->lookahead == '"') return STRING_END;
   if (take(lexer, '\\')) return escape_value(lexer, false);
-  int32_t c = lexer->lookahead;
-  advance(lexer);
-  return c;
+  return take_scalar(lexer);
 }
 
 static int32_t next_unit(TSLexer *lexer) {
@@ -477,13 +485,15 @@ static enum Token bracket_class(TSLexer *lexer, bool *no_class_end) {
 
 static bool scan_regexp(TSLexer *lexer, const bool *valid, bool *no_class_end) {
   bool escaped = lexer->lookahead == '\\';
+  if (escaped) lexer->mark_end(lexer);
   int32_t c = string_unit(lexer);
   if (c == SKIPPED_UNIT) {
+    lexer->mark_end(lexer);
     lexer->result_symbol = RX_SKIP;
     return valid[RX_SKIP];
   }
   if (c < 0) return false;
-  lexer->mark_end(lexer);
+  if (!escaped) lexer->mark_end(lexer);
 
   enum Token kind = RX_LITERAL;
   if (valid[RX_CODE]) kind = RX_CODE;
@@ -521,6 +531,13 @@ static bool scan_regexp(TSLexer *lexer, const bool *valid, bool *no_class_end) {
   else if ((c == '*' || c == '+' || c == '?') && valid[RX_OPERATOR])
     kind = RX_OPERATOR;
 
+  if (!escaped && (kind == RX_DIGIT || kind == RX_LETTER)) {
+    const int32_t first = kind == RX_DIGIT ? '0' : 'a';
+    const int32_t last = kind == RX_DIGIT ? '9' : 'z';
+    while (lexer->lookahead >= first && lexer->lookahead <= last)
+      advance(lexer);
+    lexer->mark_end(lexer);
+  }
   // Each escaped token must follow its plain counterpart.
   lexer->result_symbol = (TSSymbol)(kind + (escaped ? 1 : 0));
   return valid[lexer->result_symbol];
@@ -540,18 +557,122 @@ static bool reader_delimiter(int32_t c) {
     c == '#';
 }
 
-static bool symbol_body(TSLexer *lexer, enum Token kind) {
-  lexer->result_symbol = (TSSymbol)kind;
-  while (!reader_delimiter(lexer->lookahead) && lexer->lookahead != 0xa0) {
-    if (lexer->lookahead == '\\') {
-      lexer->mark_end(lexer);
-      advance(lexer);
-      if (lexer->eof(lexer)) return true;
-    }
+static bool decimal_digits(TSLexer *lexer) {
+  if (digit_value(lexer->lookahead) >= 10) return false;
+  do {
     advance(lexer);
+  } while (digit_value(lexer->lookahead) < 10);
+  return true;
+}
+
+static bool number_start(TSLexer *lexer, const bool *valid) {
+  lexer->mark_end(lexer);
+  bool signed_value = take(lexer, '+') || take(lexer, '-');
+  bool integer = decimal_digits(lexer);
+  bool dot = take(lexer, '.');
+  if (
+    !signed_value &&
+    !integer &&
+    dot &&
+    valid[CLOSING_DOT] &&
+    (lexer->lookahead == ')' || lexer->lookahead == ']')
+  ) {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = CLOSING_DOT;
+    return true;
+  }
+  bool fraction = dot && decimal_digits(lexer);
+  if (!integer && !fraction) return false;
+  bool exponent = take(lexer, 'e') || take(lexer, 'E');
+  if (exponent) {
+    bool positive = take(lexer, '+');
+    if (!positive) take(lexer, '-');
+    if (!decimal_digits(lexer)) {
+      if (!positive) return false;
+      if (take(lexer, 'I')) {
+        if (!take(lexer, 'N') || !take(lexer, 'F')) return false;
+      } else if (!take(lexer, 'N') || !take(lexer, 'a') || !take(lexer, 'N'))
+        return false;
+    }
+  }
+  if (!reader_delimiter(lexer->lookahead) && lexer->lookahead != 0xa0)
+    return false;
+  lexer->result_symbol = exponent ? SCIENTIFIC_START
+    : fraction                    ? FLOAT_START
+    : dot                         ? DOTTED_INTEGER_START
+                                  : INTEGER_START;
+  return valid[lexer->result_symbol];
+}
+
+static bool symbol_char(TSLexer *lexer) {
+  return !reader_delimiter(lexer->lookahead) && lexer->lookahead != 0xa0;
+}
+
+static bool symbol_part(TSLexer *lexer, const bool *valid) {
+  if (!symbol_char(lexer)) {
+    lexer->result_symbol = SYMBOL_END;
+    return valid[SYMBOL_END];
+  }
+  lexer->mark_end(lexer);
+  if (take(lexer, '\\')) {
+    if (lexer->eof(lexer)) {
+      lexer->result_symbol = SYMBOL_END;
+      return valid[SYMBOL_END];
+    }
+    take_scalar(lexer);
+    lexer->result_symbol = SYMBOL_ESCAPE;
+  } else {
+    do {
+      advance(lexer);
+    } while (symbol_char(lexer) && lexer->lookahead != '\\');
+    lexer->result_symbol = SYMBOL_TEXT;
   }
   lexer->mark_end(lexer);
   return true;
+}
+
+static bool
+symbol_start(TSLexer *lexer, const bool *valid, bool prefixed, bool numeric) {
+  if (!numeric) lexer->mark_end(lexer);
+  bool escaped = false;
+  bool keyword = false;
+  bool nil = !numeric;
+  unsigned count = 0;
+  while (symbol_char(lexer)) {
+    if (take(lexer, '\\')) {
+      if (lexer->eof(lexer)) {
+        if (!prefixed || !count) return false;
+        escaped = true;
+        break;
+      }
+      escaped = true;
+    }
+    if (!count && !numeric) {
+      keyword = lexer->lookahead == ':';
+      if (escaped && !prefixed && lexer->lookahead == 't') {
+        advance(lexer);
+        if (!symbol_char(lexer)) return false;
+        nil = false;
+        break;
+      }
+    }
+    nil = nil && count < 3 && lexer->lookahead == "nil"[count];
+    ++count;
+    advance(lexer);
+    if (escaped && (!nil || prefixed)) break;
+  }
+  if (!escaped) {
+    if (!prefixed || !count) return false;
+    lexer->mark_end(lexer);
+    lexer->result_symbol = SYMBOL_NAME;
+    return true;
+  }
+  enum Token kind = prefixed ? ESCAPED_NAME_START
+    : keyword                ? ESCAPED_KEYWORD_START
+    : nil && count == 3      ? ESCAPED_NIL_START
+                             : ESCAPED_SYMBOL_START;
+  lexer->result_symbol = (TSSymbol)kind;
+  return valid[kind];
 }
 
 static bool in_string_content(TSLexer *lexer) {
@@ -560,10 +681,8 @@ static bool in_string_content(TSLexer *lexer) {
     lexer->lookahead != '\\';
 }
 
-static bool comment(TSLexer *lexer) {
+static void skip_comment(TSLexer *lexer) {
   while (!lexer->eof(lexer) && lexer->lookahead != '\n') advance(lexer);
-  lexer->result_symbol = COMMENT;
-  return true;
 }
 
 static int64_t decimal_value(TSLexer *lexer, int64_t limit) {
@@ -616,12 +735,12 @@ static enum Token subtable_open(TSLexer *lexer, const bool *valid) {
     )
       advance(lexer);
     if (take(lexer, ';')) {
-      comment(lexer);
+      skip_comment(lexer);
       continue;
     }
     if (!take(lexer, '#')) break;
     if (take(lexer, '!')) {
-      comment(lexer);
+      skip_comment(lexer);
       continue;
     }
     if (take(lexer, '@')) {
@@ -656,22 +775,41 @@ static enum Token subtable_open(TSLexer *lexer, const bool *valid) {
 }
 
 static bool dispatch(TSLexer *lexer, const bool *valid) {
-  if (valid[COMMENT] && take(lexer, '!')) return comment(lexer);
+  if (valid[COMMENT_MARKER] && take(lexer, '!')) {
+    lexer->result_symbol = COMMENT_MARKER;
+    return true;
+  }
   if (take(lexer, '@')) return skip_data(lexer, valid);
-  if (valid[SUBTABLE_OTHER] && take(lexer, '^')) {
-    if (!take(lexer, '^') || !take(lexer, '[')) return false;
+  if (lexer->lookahead == '(' || lexer->lookahead == '[') {
+    lexer->result_symbol = COLLECTION_MARKER;
+    return valid[COLLECTION_MARKER];
+  }
+  if (take(lexer, 's')) {
+    lexer->result_symbol = RECORD_MARKER;
+    return valid[RECORD_MARKER] && lexer->lookahead == '(';
+  }
+  if (take(lexer, '^')) {
+    if (lexer->lookahead == '[') {
+      lexer->result_symbol = CHAR_TABLE_MARKER;
+      return valid[CHAR_TABLE_MARKER];
+    }
+    if (!valid[SUBTABLE_OTHER] || !take(lexer, '^')) return false;
     lexer->mark_end(lexer);
+    if (!take(lexer, '[')) return false;
     enum Token kind = subtable_open(lexer, valid);
     if (kind == TOKEN_COUNT || !valid[kind]) return false;
     lexer->result_symbol = (TSSymbol)kind;
     return true;
   }
   if (lexer->lookahead == ':' || lexer->lookahead == '_') {
-    enum Token kind =
-      lexer->lookahead == ':' ? UNINTERNED_SYMBOL : LITERAL_SYMBOL;
-    if (!valid[kind]) return false;
+    enum Token prefix =
+      lexer->lookahead == ':' ? UNINTERNED_PREFIX : LITERAL_PREFIX;
+    if (!valid[prefix]) return false;
     advance(lexer);
-    return symbol_body(lexer, kind);
+    if (reader_delimiter(lexer->lookahead) || lexer->lookahead == 0xa0)
+      return false;
+    lexer->result_symbol = (TSSymbol)prefix;
+    return true;
   }
   if (take(lexer, '&')) {
     if (!valid[BOOL_MARKER]) return false;
@@ -692,14 +830,14 @@ static bool dispatch(TSLexer *lexer, const bool *valid) {
     }
   }
   unsigned radix = radix_prefix(lexer, base);
-  if (!radix || !valid[RADIX_INTEGER]) return false;
+  if (!radix || !valid[RADIX_PREFIX]) return false;
+  lexer->mark_end(lexer);
   if (lexer->lookahead == '+' || lexer->lookahead == '-') advance(lexer);
   if ((unsigned)digit_value(lexer->lookahead) >= radix) return false;
   do {
     advance(lexer);
   } while ((unsigned)digit_value(lexer->lookahead) < radix);
-  lexer->mark_end(lexer);
-  lexer->result_symbol = RADIX_INTEGER;
+  lexer->result_symbol = RADIX_PREFIX;
   return digit_value(lexer->lookahead) == 36;
 }
 
@@ -760,16 +898,36 @@ bool tree_sitter_elisp_external_scanner_scan(
   Scanner *scanner = payload;
   if (template_marker(scanner, lexer, valid)) return true;
   bool *no_class_end = &scanner->no_class_end;
-  if (valid[NUL_SYMBOL_SUFFIX] && !valid[CHARACTER]) {
-    if (!take(lexer, 0)) return false;
-    return symbol_body(lexer, NUL_SYMBOL_SUFFIX);
+  if (valid[COMMENT_END] && !valid[CHARACTER_START]) {
+    if (lexer->eof(lexer) || lexer->lookahead == '\n') {
+      lexer->result_symbol = COMMENT_END;
+      return true;
+    }
+    if (!valid[COMMENT_TEXT]) return false;
+    skip_comment(lexer);
+    lexer->result_symbol = COMMENT_TEXT;
+    return true;
   }
+  if (
+    (valid[CHARACTER_CONTENT] || valid[ESCAPE_CHARACTER]) &&
+    !valid[CHARACTER_START]
+  ) {
+    if (lexer->eof(lexer) || lexer->lookahead == '\\') return false;
+    advance(lexer);
+    lexer->result_symbol =
+      valid[CHARACTER_CONTENT] ? CHARACTER_CONTENT : ESCAPE_CHARACTER;
+    return true;
+  }
+  if (valid[SYMBOL_TEXT] && !valid[CHARACTER_START])
+    return symbol_part(lexer, valid);
+  if (valid[SYMBOL_NAME] && !valid[CHARACTER_START])
+    return symbol_start(lexer, valid, true, false);
   if (valid[STRING_QUOTE] && take(lexer, '"')) {
     *no_class_end = false;
     lexer->result_symbol = STRING_QUOTE;
     return true;
   }
-  if (!valid[CHARACTER]) {
+  if (!valid[CHARACTER_START]) {
     for (unsigned i = RX_SKIP; i < TOKEN_COUNT; ++i)
       if (valid[i]) return scan_regexp(lexer, valid, no_class_end);
     if (valid[STRING_CONTENT] && in_string_content(lexer)) {
@@ -780,7 +938,10 @@ bool tree_sitter_elisp_external_scanner_scan(
       return true;
     }
   }
-  if (valid[COMMENT] && take(lexer, ';')) return comment(lexer);
+  if (valid[COMMENT_MARKER] && take(lexer, ';')) {
+    lexer->result_symbol = COMMENT_MARKER;
+    return true;
+  }
   if (take(lexer, '#')) {
     if ((valid[LABEL_END] || valid[TAIL_END]) && !valid[LABEL_MARKER]) {
       lexer->result_symbol = LABEL_END;
@@ -788,11 +949,21 @@ bool tree_sitter_elisp_external_scanner_scan(
     }
     return dispatch(lexer, valid);
   }
-  if (valid[CLOSING_DOT] && take(lexer, '.')) {
-    lexer->result_symbol = CLOSING_DOT;
-    return lexer->lookahead == ')' || lexer->lookahead == ']';
-  }
-  if (valid[CHARACTER] && take(lexer, '?')) {
+  if (
+    (valid[INTEGER_START] ||
+      valid[FLOAT_START] ||
+      valid[CLOSING_DOT] ||
+      valid[DOTTED_INTEGER_START] ||
+      valid[SCIENTIFIC_START]) &&
+    (lexer->lookahead == '.' ||
+      lexer->lookahead == '+' ||
+      lexer->lookahead == '-' ||
+      digit_value(lexer->lookahead) < 10)
+  )
+    return number_start(lexer, valid) ||
+      (valid[ESCAPED_SYMBOL_START] && symbol_start(lexer, valid, false, true));
+  if (valid[CHARACTER_START] && take(lexer, '?')) {
+    lexer->mark_end(lexer);
     if (lexer->eof(lexer)) return false;
     bool raw_blank = lexer->lookahead == ' ' || lexer->lookahead == '\t';
     if (take(lexer, '\\')) {
@@ -800,18 +971,23 @@ bool tree_sitter_elisp_external_scanner_scan(
     } else {
       advance(lexer);
     }
-    lexer->result_symbol = CHARACTER;
+    lexer->result_symbol = CHARACTER_START;
     return raw_blank ||
       reader_delimiter(lexer->lookahead) ||
       lexer->lookahead == '.' ||
       lexer->lookahead == '?';
   }
-  if (valid[ESCAPE_SEQUENCE] && take(lexer, '\\')) {
+  if (valid[ESCAPE_START] && lexer->lookahead == '\\') {
+    lexer->mark_end(lexer);
+    advance(lexer);
     if (escape_value(lexer, false) == INVALID_UNIT) return false;
-    lexer->result_symbol = ESCAPE_SEQUENCE;
+    lexer->result_symbol = ESCAPE_START;
     return true;
   }
-  return false;
+  return (valid[ESCAPED_SYMBOL_START] ||
+           valid[ESCAPED_KEYWORD_START] ||
+           valid[ESCAPED_NIL_START]) &&
+    symbol_start(lexer, valid, false, false);
 }
 
 void *tree_sitter_elisp_external_scanner_create(void) {

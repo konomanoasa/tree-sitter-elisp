@@ -120,16 +120,33 @@ int main(void) {
     enum Token token;
     int end;
   } cases[] = {
+    {"12\\061", RX_DIGIT, 2},
+    {"alph\\141", RX_LETTER, 4},
+    {"\\056", RX_ESCAPED_ANY, 0},
     {".)", CLOSING_DOT, 1},
     {". ]", CLOSING_DOT, -1},
-    {"?\\M-\\C-x.", CHARACTER, 8},
-    {"?xa", CHARACTER, -1},
-    {"\\u0041x", ESCAPE_SEQUENCE, 6},
-    {"\\u041", ESCAPE_SEQUENCE, -1},
-    {"#016r+ff.", RADIX_INTEGER, 8},
-    {"#2r2", RADIX_INTEGER, -1},
+    {"?\\M-\\C-x.", CHARACTER_START, 1},
+    {"?xa", CHARACTER_START, -1},
+    {"\\u0041x", ESCAPE_START, 0},
+    {"\\u041", ESCAPE_START, -1},
+    {"#016r+ff.", RADIX_PREFIX, 5},
+    {"1.2e-3 ", SCIENTIFIC_START, 0},
+    {"1.e+INF ", SCIENTIFIC_START, 0},
+    {"-10. ", DOTTED_INTEGER_START, 0},
+    {"12abc ", INTEGER_START, -1},
+    {"+2e- ", FLOAT_START, -1},
+    {"#!script", COMMENT_MARKER, 2},
+    {";text", COMMENT_MARKER, 1},
+    {"#2r2", RADIX_PREFIX, -1},
     {"#12=(x)", LABEL_MARKER, 1},
     {"#12 =", LABEL_MARKER, -1},
+    {"#(", COLLECTION_MARKER, 1},
+    {"#[", COLLECTION_MARKER, 1},
+    {"#", COLLECTION_MARKER, -1},
+    {"#s(", RECORD_MARKER, 2},
+    {"#s#@0\x1f(", RECORD_MARKER, -1},
+    {"#^[", CHAR_TABLE_MARKER, 2},
+    {"#^", CHAR_TABLE_MARKER, -1},
     {"#&0001\"\"", BOOL_MARKER, 2},
     {"#&1 ;", BOOL_MARKER, -1},
     {"`a", OPEN_BACKQUOTE, 0},
@@ -141,8 +158,8 @@ int main(void) {
       cases[i].token,
       cases[i].end
     );
-  check_scan("?\0", 2, CHARACTER, 2);
-  check_scan("?", 1, CHARACTER, -1);
+  check_scan("?\0", 2, CHARACTER_START, 1);
+  check_scan("?", 1, CHARACTER_START, -1);
   check_class_lookahead();
   check_backquote_depth();
   Input quote = input_for("\"", 1);

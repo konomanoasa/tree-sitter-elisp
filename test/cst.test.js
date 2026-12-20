@@ -46,7 +46,28 @@ test("fresh parses of an unclosed quoted list agree on recovery and ranges", () 
   assert.deepEqual(snapshot(first), snapshot(second));
 });
 
-test("NUL inside a leaf preserves its full spelling and the following form", () => {
+test("reader prefixes leave the symbol name intact and a keyword keeps its colon", () => {
+  const source = "#:foo #_bar :keyword #::a #_a\\ b #: #_ tail";
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root.namedChildren.map((node) =>
+      node.childCount ? node.children.map((child) => child.text) : [node.text],
+    ),
+    [
+      ["#:", "foo"],
+      ["#_", "bar"],
+      [":keyword"],
+      ["#:", ":a"],
+      ["#_", "a\\ b"],
+      ["#:"],
+      ["#_"],
+      ["tail"],
+    ],
+  );
+});
+
+test("NUL preserves the full spelling and the following form", () => {
   for (const [source, type, spelling] of [
     ["a\\\0b z", "symbol", "a\\\0b"],
     [":a\\\0b z", "keyword", ":a\\\0b"],
@@ -67,6 +88,72 @@ test("NUL inside a leaf preserves its full spelling and the following form", () 
     );
   }
   for (const source of ["a\\", "#:\\", "#_x\\"]) {
-    assert.equal(createParser().parse(source).rootNode.hasError, true, source);
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, true, source);
+    assert.deepEqual(
+      root.descendantsOfType("symbol_name").map((n) => n.text),
+      source.startsWith("#_") ? ["x"] : [],
+      source,
+    );
   }
+});
+
+test("number and character leaves span only the pieces consumed by the reader", () => {
+  const source = String.raw`123.45e-67 #016r+ff -12. 1e+INF ?a ?\M-\x41 ?\s-\A-; 1e 12abc ; note
+#!script
+;`;
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(root.namedChildren.map(leaves), [
+    ["123", ".", "45", "e", "-", "67"],
+    ["#016r", "+", "ff"],
+    ["-", "12", "."],
+    ["1", "e", "+", "INF"],
+    ["?", "a"],
+    ["?", "\\M-", "\\x", "41"],
+    ["?", "\\s-", "\\A-", ";"],
+    ["1e"],
+    ["12abc"],
+    [";", " note"],
+    ["#!", "script"],
+    [";"],
+  ]);
+});
+
+test("UTF-16 buffer boundaries preserve a regex character or quoted symbol character", () => {
+  const parser = createParser();
+  for (const [source, expected] of [
+    ['(string-match "a😀b" text)', "😀"],
+    ["a\\😀b", "\\😀"],
+    ["#:a\\😀b", "\\😀"],
+    [":a\\😀b", "\\😀"],
+  ]) {
+    const index = source.indexOf("😀");
+    for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {
+      const root = parser.parse(source, null, { bufferSize }).rootNode;
+      assert.equal(root.hasError, false, source);
+      assert.equal(root.descendantForIndex(index).text, expected, source);
+    }
+  }
+});
+
+function leaves(node) {
+  return node.childCount ? node.children.flatMap(leaves) : [node.text];
+}
+
+test("symbol escapes and record delimiters stay distinct from names and reader prefixes", () => {
+  const root = createParser().parse(
+    "a\\ b #:a\\+b #_a\\+b :a\\+b #s(x 1)",
+  ).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(root.namedChildren.map(leaves), [
+    ["a", "\\ ", "b"],
+    ["#:", "a", "\\+", "b"],
+    ["#_", "a", "\\+", "b"],
+    [":a", "\\+", "b"],
+    ["#s", "(", "x", "1", ")"],
+  ]);
+  const table = createParser().parse(`#^[${"nil ".repeat(68)}]`).rootNode;
+  assert.equal(table.hasError, false);
+  assert.deepEqual(leaves(table).slice(0, 2), ["#^", "["]);
 });

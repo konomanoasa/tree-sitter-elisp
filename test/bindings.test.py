@@ -25,7 +25,7 @@ class BindingsTest(unittest.TestCase):
         query = Query(language, grammar.HIGHLIGHTS_QUERY)
         captures = QueryCursor(query).captures(tree.root_node)
         self.assertEqual(
-            [node.text for node in captures["comment"]], [b"; hello"]
+            [node.text for node in captures["comment"]], [b";", b" hello"]
         )
         self.assertEqual([node.text for node in captures["operator"]], [b"+"])
 

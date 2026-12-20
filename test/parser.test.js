@@ -78,7 +78,10 @@ test("subtable depth after comments and skipped data retains its own field", () 
   const root = parser.parse(table(32)).rootNode;
   assert.equal(root.hasError, false);
   const [node] = root.namedChildren;
-  assert.equal(node.firstChild?.text, "#^^[");
+  assert.deepEqual(
+    node.children.slice(0, 2).map((child) => child.text),
+    ["#^^", "["],
+  );
   assert.deepEqual(
     node.namedChildren.slice(0, 3).map((child) => child.type),
     ["comment", "comment", "skipped_data"],
@@ -127,6 +130,24 @@ test("text properties retain ordinary form structure and regexp arguments", () =
       ordinary.firstNamedChild?.toString(),
       form,
     );
+  }
+});
+
+test("layout is allowed only after the opening bracket of a reader construct", () => {
+  const parser = createParser();
+  for (const [prefix, open, rest] of [
+    ["#", "(", '"")'],
+    ["#", "[", "nil (a) nil]"],
+    ["#s", "(", "tag)"],
+    ["#^", "[", `${"nil ".repeat(68)}]`],
+    ["#^^", "[", `1 0 ${"nil ".repeat(16)}]`],
+  ]) {
+    for (const gap of [" ", "\0", ";comment\n"]) {
+      const before = prefix + gap + open + rest;
+      const after = prefix + open + gap + rest;
+      assert.equal(parser.parse(before).rootNode.hasError, true, before);
+      assert.equal(parser.parse(after).rootNode.hasError, false, after);
+    }
   }
 });
 
@@ -201,5 +222,18 @@ test("a question mark after an interval starts a quantifier and repeated lazy ma
   assert.deepEqual(
     root.descendantsOfType("regexp_quantifier").map((node) => node.text),
     ["+??", String.raw`\\{2\\}`, "???"],
+  );
+});
+
+test("ordinary runs stop at reader escapes in class names and repetition counts", () => {
+  const root = createParser().parse(
+    String.raw`(string-match "[[:al\160ha:]]\\{12,3\0645\\}" s)`,
+  ).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root
+      .descendantsOfType(["regexp_class_name", "regexp_count"])
+      .map((n) => n.children.map((c) => c.text)),
+    [["al", "\\160", "ha"], ["12"], ["3", "\\064", "5"]],
   );
 });

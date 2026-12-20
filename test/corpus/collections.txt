@@ -43,12 +43,16 @@ Dotted tail requires one form after the dot
 (a . )
 ---
 
+
+
 ==================
 Dotted tail ends the list
 :error
 ==================
 (a . b c)
 ---
+
+
 
 ==================
 Only unquotes that leave the entire template expose an expression

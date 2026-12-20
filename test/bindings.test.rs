@@ -26,5 +26,8 @@ fn parses_source_and_exposes_node_types_and_highlights() {
         .push((name, capture.node.utf8_text(source.as_bytes()).unwrap()));
     }
   }
-  assert_eq!(highlights, [("comment", "; hello"), ("operator", "+")]);
+  assert_eq!(
+    highlights,
+    [("comment", ";"), ("comment", " hello"), ("operator", "+")]
+  );
 }

@@ -30,7 +30,8 @@ test("Node.js packaged highlights capture a Lisp comment and a regexp quantifier
       .filter(({ name }) => ["comment", "operator"].includes(name))
       .map(({ name, node }) => [name, node.text]),
     [
-      ["comment", "; hello"],
+      ["comment", ";"],
+      ["comment", " hello"],
       ["operator", "+"],
     ],
   );
