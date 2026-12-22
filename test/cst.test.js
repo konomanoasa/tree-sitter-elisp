@@ -132,6 +132,10 @@ test("skip directives separate the count and actual terminator from opaque text"
     "#@00": [["#@00"]],
     "#@0\x1fx": [["#@", "0", "\x1f"], ["x"]],
     "#@01\x1fx\x1fy": [["#@", "01", "\x1fx", "\x1f"], ["y"]],
+    "#@09223372036854775808\x1fx\x1fy": [
+      ["#@", "09223372036854775808", "\x1fx", "\x1f"],
+      ["y"],
+    ],
     "#@3 abc\x1fz": [["#@", "3", " abc", "\x1f"], ["z"]],
     "#@;#@00\0\n": [["#@", ";#@00\0\n"]],
     "#@0001\x1f\0(x)": [["#@00", "01\x1f\0(x)"]],
@@ -142,9 +146,18 @@ test("skip directives separate the count and actual terminator from opaque text"
   }
 });
 
-test("UTF-16 buffer boundaries preserve regexp, quoted symbol, character and escaped characters", () => {
+test("UTF-16 split pairs retain leaf boundaries and isolated surrogates trigger recovery", () => {
   const parser = createParser();
   for (const [source, expected] of [
+    ["😀", "😀"],
+    ["a😀b", "a😀b"],
+    [":a😀b", ":a😀b"],
+    ["123😀b", "123😀b"],
+    ["a\\;😀b", "😀b"],
+    ["#:a😀b", "a😀b"],
+    [";a😀b", "a😀b"],
+    ['"a😀b"', "a😀b"],
+    ["?\\😀", "\\😀"],
     ['(string-match "a😀b" text)', "😀"],
     ["a\\😀b", "\\😀"],
     ["#:a\\😀b", "\\😀"],
@@ -156,6 +169,14 @@ test("UTF-16 buffer boundaries preserve regexp, quoted symbol, character and esc
     ["#@1😀\x1fx", "😀"],
     ["#@00😀", "😀"],
   ]) {
+    for (const c of ["\ud800", "\udfff", "\ufffd"]) {
+      const input = source.replace("😀", c);
+      assert.equal(
+        parser.parse(input).rootNode.hasError,
+        c !== "\ufffd",
+        input,
+      );
+    }
     const index = source.indexOf("😀");
     for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {
       const root = parser.parse(source, null, { bufferSize }).rootNode;

@@ -197,6 +197,17 @@ test("regexp groups preserve repeated and oversized capture numbers", () => {
   }
 });
 
+test("regexp intervals preserve counts beyond the implementation limits", () => {
+  const root = createParser().parse(
+    String.raw`(looking-at "x\\{65536\\}y\\{0002,18446744073709551616\\}")`,
+  ).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root.descendantsOfType("regexp_count").map((node) => node.text),
+    ["65536", "0002", "18446744073709551616"],
+  );
+});
+
 test("regexp range endpoints and class codes exclude ignored host escapes", () => {
   const source = String.raw`(looking-at "[a\ -\u007a\ ]\\sw\ x")`;
   const root = createParser().parse(source).rootNode;

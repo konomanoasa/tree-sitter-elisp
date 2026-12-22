@@ -10,6 +10,16 @@ const point = (text, index) => {
 
 for (const { name, initial, edits } of [
   {
+    name: "removing and restoring one UTF-16 code unit rechecks a symbol",
+    initial: "a😀b",
+    edits: [
+      { startIndex: 2, remove: "\ude00", insert: "", hasError: true },
+      { startIndex: 2, remove: "", insert: "\ude00" },
+      { startIndex: 1, remove: "\ud83d", insert: "", hasError: true },
+      { startIndex: 1, remove: "", insert: "\ud83d" },
+    ],
+  },
+  {
     name: "extending a numeric atom into a symbol and restoring a comment body",
     initial: "1.2e-3 ;x",
     edits: [
@@ -280,10 +290,10 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "editing the last digit of a bit vector length rechecks the fixnum limit",
+    name: "a bit vector keeps its length when edited across the fixnum limit",
     initial: '#&2305843009213693951""',
     edits: [
-      { startIndex: 20, remove: "1", insert: "2", hasError: true },
+      { startIndex: 20, remove: "1", insert: "2" },
       { startIndex: 20, remove: "2", insert: "1" },
     ],
   },
@@ -380,6 +390,8 @@ for (const { name, initial, edits } of [
     name: "editing a named class changes only its own trim argument",
     initial: '(string-trim x "[[:digit:]]" "[[:alpha:]]")',
     edits: [
+      { startIndex: 19, remove: "digit", insert: "other", classes: 2 },
+      { startIndex: 19, remove: "other", insert: "digit", classes: 2 },
       { startIndex: 24, remove: ":", insert: "", classes: 1 },
       {
         startIndex: 24,

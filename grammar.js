@@ -1,11 +1,10 @@
-const whitespace = `${String.fromCharCode(0)}- \u00a0`;
-const delimiters = whitespace + String.raw`()\[\]"'\x60,;#\\`;
+const delimiters = String.raw`()\[\]"'\x60,;#\\`;
 const symbolUnit = (exclude = "") =>
-  String.raw`(?:[^${delimiters}${exclude}]|\\[^\x00])`;
-const symbolPattern = new RegExp(
+  String.raw`(?:[\x21-\x7f&&[^${delimiters}${exclude}]]|\\[\x01-\x7f])`;
+const symbolPattern = new RustRegex(
   `(?:${symbolUnit(".?")}|\\.${symbolUnit("?")})${symbolUnit()}*`,
 );
-const keywordPattern = new RegExp(String.raw`\\?:${symbolUnit()}*`);
+const keywordPattern = new RustRegex(String.raw`\\?:${symbolUnit()}*`);
 const symbolThroughBackslash = seq(optional(choice(".", symbolPattern)), "\\");
 const integerPattern = /[+-]?[0-9]+\.?/;
 const floatPattern =
@@ -362,6 +361,7 @@ const argumentPrefixes = callPrefixes("_argument");
 const listPrefixes = [
   { name: "_form", count: 1, extend: true },
   { name: "_form_head", count: 1, extend: true },
+  { name: "_let_head", count: 1, extend: true },
   { name: "_data_head", count: 1, extend: true },
   ...callPrefixes("_form"),
 ];
@@ -535,6 +535,8 @@ export default grammar({
     $._subtable_2,
     $._subtable_3,
     $._subtable_other,
+    $.symbol,
+    $.keyword,
     $._escaped_symbol_start,
     $._escaped_keyword_start,
     $._escaped_nil_start,
@@ -705,7 +707,11 @@ export default grammar({
     _escape_body: ($) => choice($._plain_escape, $.escape_sequence),
     _plain_escape: ($) =>
       choice(
-        alias(token.immediate(seq("\\", /[^0-7xuUN^CMS]/)), $.escape_sequence),
+        // The scanner reads a blank or non-ASCII character after a backslash.
+        alias(
+          token.immediate(seq("\\", /[!-/8-BD-LO-RTV-\]_-tv-wy-\x7f]/)),
+          $.escape_sequence,
+        ),
         alias($._scanned_escape, $.escape_sequence),
         alias($._numeric_or_named_escape, $.escape_sequence),
       ),

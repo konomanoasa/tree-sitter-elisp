@@ -95,7 +95,7 @@ Bracket ranges and named classes own their source
 ==================
 Invalid patterns and ordinary strings preserve the host language
 ==================
-(string-match "[" "a+") (message "a+") (looking-at "\\(?0:a\\)") (looking-at "x\\{3,2\\}")
+(string-match "[" "a+") (message "a+") (looking-at "\\(?0:a\\)") (looking-at "x\\{3,x\\}")
 ---
 
 (source_file
@@ -355,16 +355,30 @@ A call lookalike, computed argument and replacement keep ordinary string syntax
     (symbol)))
 
 ==================
-An unknown class name leaves its argument an ordinary string
+An unknown class name and descending repetition bounds retain their pattern
 ==================
-(looking-at "[[:multibytex:]]")
+(looking-at "[[:multibytex:]]\\{3,2\\}")
 ---
 
 (source_file
   (list
     (symbol)
     (string
-      (string_content))))
+      pattern: (regexp
+        (regexp_branch
+          (regexp_repetition
+            operand: (regexp_bracket
+              (regexp_named_class
+                name: (regexp_class_name
+                  (regexp_letters))))
+            quantifier: (regexp_quantifier
+              (regexp_interval
+                (escape_sequence)
+                minimum: (regexp_count
+                  (regexp_digits))
+                maximum: (regexp_count
+                  (regexp_digits))
+                (escape_sequence)))))))))
 
 ==================
 A leading close bracket and trailing hyphen are literal set characters

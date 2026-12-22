@@ -36,6 +36,22 @@ fn invalid_utf8_is_not_a_nul_or_a_replacement_character() {
 }
 
 #[test]
+fn recovery_leaves_an_undecodable_byte_after_a_backslash_in_an_error() {
+  let mut parser = Parser::new();
+  parser.set_language(&grammar::LANGUAGE.into()).unwrap();
+  for (source, invalid) in
+    [(&b"\"a\\e\\\xff\""[..], 5..6), (b"?\"\xc0\\\xc0:", 4..5)]
+  {
+    let tree = parser.parse(source, None).unwrap();
+    let node = tree
+      .root_node()
+      .descendant_for_byte_range(invalid.start, invalid.end)
+      .unwrap();
+    assert!(node.is_error(), "{source:?}");
+  }
+}
+
+#[test]
 fn breaking_and_repairing_a_utf8_space_rechecks_symbol_boundaries() {
   let mut parser = Parser::new();
   parser.set_language(&grammar::LANGUAGE.into()).unwrap();

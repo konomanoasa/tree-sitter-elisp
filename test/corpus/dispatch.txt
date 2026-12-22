@@ -75,22 +75,17 @@ Largest label with leading zeroes defines and references a circular list
         label: (label)))))
 
 ==================
-Definition one above the largest label requires recovery
-:error
+Labels beyond the fixnum range retain leading zeroes in definitions and references
 ==================
-#2305843009213693952=x
+#2305843009213693952=x #02305843009213693952#
 ---
 
-
-
-==================
-Reference one above the largest label requires recovery
-:error
-==================
-#02305843009213693952#
----
-
-
+(source_file
+  (object_definition
+    label: (label)
+    value: (symbol))
+  (object_reference
+    label: (label)))
 
 ==================
 Symbols starting with an at sign or exclamation mark may touch a reference
@@ -343,13 +338,15 @@ Bit vector length accepts the largest fixnum with leading zeroes
     data: (string)))
 
 ==================
-Bit vector length one above the largest fixnum requires recovery
-:error
+A bit vector length beyond the fixnum range preserves the data boundary
 ==================
 #&2305843009213693952""
 ---
 
-
+(source_file
+  (bool_vector
+    length: (integer)
+    data: (string)))
 
 ==================
 Bit vector data must immediately follow its length

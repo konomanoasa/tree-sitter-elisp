@@ -296,6 +296,37 @@ Only the first argument of an interactive declaration is an expression
         (symbol)))))
 
 ==================
+An interactive descriptor that only resembles let keeps its header role
+==================
+(defun f () (interactive (let x)) y)
+(lambda () (interactive ((let* 1) z)) y)
+---
+
+(source_file
+  (defun_form
+    head: (symbol)
+    name: (symbol)
+    parameters: (parameter_list)
+    interactive: (list
+      (symbol)
+      (list
+        (symbol)
+        (symbol)))
+    body: (symbol))
+  (lambda_form
+    head: (symbol)
+    parameters: (parameter_list)
+    interactive: (list
+      (symbol)
+      (list
+        (list
+          (symbol)
+          (integer
+            (number_digits)))
+        (symbol)))
+    body: (symbol)))
+
+==================
 Quoted parameter markers preserve prefixes, escapes and the roles that follow
 :cst
 ==================

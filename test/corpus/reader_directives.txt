@@ -14,7 +14,7 @@ Skipped data is layout even between quote and value
     value: (symbol)))
 
 ==================
-The largest skip count leaves the form after the unit separator
+The largest signed 64-bit skip count leaves the form after the unit separator
 ==================
 #@09223372036854775807 xz
 ---
@@ -46,13 +46,15 @@ Omitted counts, empty bodies and EOF leave only the written parts
     body: (skipped_text)))
 
 ==================
-A skip count above the signed 64-bit limit requires recovery at EOF
-:error
+A skip count above the signed 64-bit limit remains a count at EOF
 ==================
 #@9223372036854775808
 ---
 
-
+(source_file
+  (skipped_data
+    (skip_marker)
+    count: (skip_count)))
 
 ==================
 Two zeroes consume the rest even when followed by oversized digits
