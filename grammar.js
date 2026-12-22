@@ -156,7 +156,7 @@ function letForm({ $, role, expression, candidate }) {
     : $.binding_list;
   return seq(
     choice(
-      seq(optional($._bindings_ahead), role("bindings", bindings)),
+      seq($._bindings_ahead, role("bindings", bindings)),
       role("bindings", $._nil),
     ),
     repeat(role("body", expression)),
@@ -190,10 +190,15 @@ const forms = {
       repeat(role("else", expression)),
     ),
   cond: ({ $, role, candidate }) =>
-    repeat(
-      role(
-        "clause",
-        candidate ? alias($._possible_clause, $.list) : $.cond_clause,
+    optional(
+      seq(
+        $._clauses_ahead,
+        repeat1(
+          role(
+            "clause",
+            candidate ? alias($._possible_clause, $.list) : $.cond_clause,
+          ),
+        ),
       ),
     ),
   while: ({ role, expression }) =>
@@ -260,30 +265,22 @@ function parameters($, role) {
 const formType = (name, suffix) =>
   `${name === "let*" ? "let_star" : name}_${suffix}`;
 
-// A cond clause or a binding can look like a complete form. Keep those
-// fallback lists separate so their children cannot outscore the outer form.
-function fallbackHead(name) {
-  if (name === "cond") return "_cond_head";
-  if (forms[name] === letForm) return "_let_head";
-  return "_form_head";
-}
-const namesFor = ($, head) =>
-  choice(
-    ...Object.keys(forms)
-      .filter((name) => fallbackHead(name) === head)
-      .map((name) => alias(name, $.symbol)),
-  );
-
+const sequenceForms = ["if", "while", "progn"];
 const formRules = {};
 const formConflicts = [];
 const unclassified = (_, rule) => rule;
 for (const [name, contents] of Object.entries(forms)) {
   for (const candidate of [false, true]) {
     const rule = formType(name, candidate ? "or_list" : "form");
-    formConflicts.push(($) => [$[fallbackHead(name)], $[rule]]);
+    const sequence = sequenceForms.includes(name);
+    if (!sequence || !candidate) {
+      formConflicts.push(($) => [
+        sequence ? $._sequence_head : $._form_head,
+        $[rule],
+      ]);
+    }
     formRules[rule] = ($) => {
       const role = candidate ? unclassified : field;
-      // Candidate counts must not outweigh a matching outer form.
       return prec.dynamic(
         candidate ? 0 : 1,
         seq(
@@ -361,7 +358,7 @@ const argumentPrefixes = callPrefixes("_argument");
 const listPrefixes = [
   { name: "_form", count: 1, extend: true },
   { name: "_form_head", count: 1, extend: true },
-  { name: "_let_head", count: 1, extend: true },
+  { name: "_sequence_head", count: 1, extend: true },
   { name: "_data_head", count: 1, extend: true },
   ...callPrefixes("_form"),
 ];
@@ -403,29 +400,31 @@ function clause($, expression, role, prefixes) {
   );
 }
 
-function application($, head, dotted) {
+function application($, candidate) {
+  const head = candidate
+    ? $._argument
+    : choice($._non_lambda_argument, $.lambda_form);
   const args = repeat($._argument);
-  const ordinary = choice(
+  const tail = listTail($, $._form);
+  const items = choice(
     seq(choice($._form_head, head), args),
     seq($._data_head, repeat($._form)),
     ...withArguments($, argumentPrefixes, args),
   );
-  // A proper cond falls back only after a non-clause. A dotted tail always
-  // permits the ordinary reading, even after a complete clause or binding list.
-  const afterClauses = seq($._non_clause, args);
-  const items = choice(
-    ordinary,
-    seq(
-      dotted ? seq($._let_head, optional($._bindings_ahead)) : $._let_head,
-      args,
-    ),
-    seq(
-      $._cond_head,
-      repeat($._clause_argument),
-      dotted ? optional(afterClauses) : afterClauses,
-    ),
-  );
-  return seq("(", dotted ? seq(items, listTail($, $._form)) : items, ")");
+  const sequence = candidate
+    ? choice(
+        seq(alias("if", $.symbol), optional($._argument), optional(tail)),
+        seq(alias("while", $.symbol), optional(tail)),
+        ...sequenceForms.map((name) =>
+          seq(
+            alias(name, $.symbol),
+            forms[name]({ role: unclassified, expression: $._argument }),
+            tail,
+          ),
+        ),
+      )
+    : seq($._sequence_head, args, optional(tail));
+  return seq("(", optional(choice(seq(items, optional(tail)), sequence)), ")");
 }
 
 const listTail = ($, value) =>
@@ -512,7 +511,6 @@ export default grammar({
   externals: ($) => [
     $._string_quote,
     $._closing_dot,
-    // State marker only. The scanner never emits it.
     $._tail_end,
     $._character_start,
     $.character_content,
@@ -564,6 +562,7 @@ export default grammar({
     $._skip_eof,
     $._extra_boundary,
     $._space,
+    $._clauses_ahead,
     $._bindings_ahead,
     $._before_list,
     $._resolve_list,
@@ -587,7 +586,6 @@ export default grammar({
 
   rules: {
     source_file: ($) => repeat(choice($._expression, $._top_level_list)),
-    // Merge competing list parses before reducing the reusable top-level unit.
     _top_level_list: ($) =>
       seq($._before_list, $._resolved_list, $._after_list),
     _resolved_list: ($) => seq($._expression, $._resolve_list),
@@ -599,31 +597,28 @@ export default grammar({
       ),
     _template: ($) => template($, $._open_backquote),
     _argument_template: ($) => template($, $._argument_backquote),
-    // A nonempty proper list can be a cond clause regardless of its head.
-    _non_clause: ($) =>
-      choice(nonList($, "or_list"), alias($._empty_or_dotted, $.list)),
-    _non_lambda_list: ($) =>
+    _non_lambda_argument: ($) =>
       choice(
-        alias($._proper_application, $.list),
+        nonList($, "or_list"),
+        alias($._possible_application, $.list),
         ...Object.keys(forms)
           .filter((name) => name !== "lambda")
           .map((name) => $[formType(name, "or_list")]),
       ),
-    _clause_argument: ($) => choice($._non_lambda_list, $.lambda_or_list),
-    _argument: ($) => choice($._non_clause, $._clause_argument),
-    _call_head: ($) => choice($._non_clause, $._non_lambda_list, $.lambda_form),
-    _application: ($) =>
-      choice(
-        seq("(", ")"),
-        application($, $._call_head, true),
-        application($, $._call_head, false),
+    _argument: ($) => choice($._non_lambda_argument, $.lambda_or_list),
+    _application: ($) => application($, false),
+    _possible_application: ($) => application($, true),
+    _sequence_head: ($) =>
+      choice(...sequenceForms.map((name) => alias(name, $.symbol))),
+    _form_head: ($) =>
+      prec.dynamic(
+        -1,
+        choice(
+          ...Object.keys(forms)
+            .filter((name) => !sequenceForms.includes(name))
+            .map((name) => alias(name, $.symbol)),
+        ),
       ),
-    _proper_application: ($) => application($, $._argument, false),
-    _empty_or_dotted: ($) =>
-      choice(seq("(", ")"), application($, $._argument, true)),
-    _let_head: ($) => prec.dynamic(-1, namesFor($, "_let_head")),
-    _cond_head: ($) => namesFor($, "_cond_head"),
-    _form_head: ($) => prec.dynamic(-1, namesFor($, "_form_head")),
     _data_head: ($) =>
       choice(
         ...["quote", "declare", "interactive"].map((name) =>
@@ -707,7 +702,6 @@ export default grammar({
     _escape_body: ($) => choice($._plain_escape, $.escape_sequence),
     _plain_escape: ($) =>
       choice(
-        // The scanner reads a blank or non-ASCII character after a backslash.
         alias(
           token.immediate(seq("\\", /[!-/8-BD-LO-RTV-\]_-tv-wy-\x7f]/)),
           $.escape_sequence,
@@ -803,7 +797,6 @@ export default grammar({
         optional(field("body", $.regexp)),
         escapedCode($, "close", ")", "closing"),
       ),
-    // Splitting long regexp rules limits parser states.
     _regexp_group_kind: ($) =>
       seq(
         unit($, "question", "?"),
@@ -888,8 +881,6 @@ export default grammar({
       escapedCode($, "quoted", $.regexp_character),
     _form: ($) => choice($._non_list_form, $.list, $.object_definition),
     _name: ($) => choice($._symbol, $._rejected_number),
-    // Context-aware lexing would otherwise read these spellings as names or nil.
-    // The aliases keep the field metadata of the positions that reject them.
     _rejected_number: ($) =>
       seq(alias($._number_spelling, $.symbol), $._unmatchable),
     _rejected_symbol: ($) =>
@@ -1114,7 +1105,6 @@ export default grammar({
         ),
       ),
     special_value: () => token.immediate(choice("INF", "NaN")),
-    // Hidden spellings tie with the earlier visible tokens and beat later ones.
     _number_spelling: () => token(choice(integerPattern, floatPattern)),
     t: () => /\\?t/,
     nil: () => /\\?n\\?i\\?l/,

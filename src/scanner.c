@@ -525,8 +525,6 @@ static bool space_char(TSLexer *lexer) {
     (lexer->lookahead <= ' ' || lexer->lookahead == 0xa0);
 }
 
-// Tree-sitter may keep a token after an edit inside the multibyte character
-// that decided its boundary, so the scanner reads that character whole.
 static bool read_boundary(TSLexer *lexer, bool found) {
   if (lexer->lookahead >= 0x80) take_scalar(lexer);
   return found;
@@ -545,7 +543,6 @@ static enum Token number_kind(TSLexer *lexer, bool *symbol) {
   bool integer = decimal_digits(lexer);
   bool dot = take(lexer, '.');
   if (!signed_value && !integer && dot) {
-    // The reader takes a leading dot before `?` as the dotted pair separator.
     if (lexer->lookahead == ')' || lexer->lookahead == ']') return CLOSING_DOT;
     *symbol = lexer->lookahead != '?' && symbol_char(lexer);
   }
@@ -610,7 +607,6 @@ static const char *match_next(const char *name, int32_t c) {
 static bool
 symbol_start(TSLexer *lexer, const bool *valid, bool prefixed, bool numeric) {
   if (!numeric) lexer->mark_end(lexer);
-  // Without a reader prefix, `?` starts a character literal.
   if (!prefixed && !numeric && lexer->lookahead == '?') return false;
   bool escaped = false;
   bool keyword = false;
@@ -677,14 +673,12 @@ static bool skip_until(TSLexer *lexer, int32_t end) {
 }
 
 static bool comment_marker(TSLexer *lexer) {
-  // Reading to the line end lets edits in the comment recheck the node before it.
   lexer->mark_end(lexer);
   skip_until(lexer, '\n');
   lexer->result_symbol = COMMENT_MARKER;
   return true;
 }
 
-// Only radices up to 36 and the sign of a skip count affect syntax.
 static int dispatch_number(TSLexer *lexer) {
   if (digit_value(lexer->lookahead) >= 10) return -1;
   int value = 0;
@@ -742,16 +736,15 @@ static unsigned radix_prefix(TSLexer *lexer, int base) {
   return 0;
 }
 
-// The let fallback may reinterpret a binding as a form. Check only the
-// outer slot shape, leaving the syntax of each initializer to the grammar.
-enum BindingUnit {
-  BINDING_END,
-  BINDING_NAME,
-  BINDING_ATOM,
-  BINDING_PREFIX,
-  BINDING_OPEN,
-  BINDING_CLOSE,
-  BINDING_DOT,
+enum ListUnit {
+  UNIT_END,
+  UNIT_NAME,
+  UNIT_ATOM,
+  UNIT_PREFIX,
+  UNIT_LIST,
+  UNIT_VECTOR,
+  UNIT_CLOSE,
+  UNIT_DOT,
 };
 
 static void skip_symbol(TSLexer *lexer) {
@@ -763,8 +756,6 @@ static void skip_symbol(TSLexer *lexer) {
 
 enum Layout { LAYOUT_FORM, LAYOUT_DISPATCH, LAYOUT_SKIP_TO_END };
 
-// Skips blanks, comments and skipped data. LAYOUT_DISPATCH follows a `#`
-// that starts a form.
 static enum Layout skip_layout(TSLexer *lexer) {
   for (;;) {
     while (space_char(lexer)) advance(lexer);
@@ -781,95 +772,116 @@ static enum Layout skip_layout(TSLexer *lexer) {
   }
 }
 
-static enum BindingUnit binding_dispatch(TSLexer *lexer) {
-  if (take(lexer, '#')) return BINDING_NAME;
+static enum ListUnit list_dispatch(TSLexer *lexer) {
+  if (take(lexer, '#')) return UNIT_NAME;
   if (take(lexer, ':') || take(lexer, '_')) {
     skip_symbol(lexer);
-    return BINDING_NAME;
+    return UNIT_NAME;
   }
-  if (take(lexer, '$')) return BINDING_ATOM;
-  if (take(lexer, '\'')) return BINDING_PREFIX;
+  if (take(lexer, '$')) return UNIT_ATOM;
+  if (take(lexer, '\'')) return UNIT_PREFIX;
   if (take(lexer, '&')) {
     decimal_digits(lexer);
-    return BINDING_PREFIX;
+    return UNIT_PREFIX;
   }
   if (take(lexer, '^')) {
     take(lexer, '^');
-    return BINDING_PREFIX;
+    return UNIT_PREFIX;
   }
   if (take(lexer, 's') || lexer->lookahead == '(' || lexer->lookahead == '[')
-    return BINDING_PREFIX;
+    return UNIT_PREFIX;
   if (decimal_digits(lexer)) {
-    if (take(lexer, '=')) return BINDING_PREFIX;
-    if (take(lexer, '#')) return BINDING_ATOM;
+    if (take(lexer, '=')) return UNIT_PREFIX;
+    if (take(lexer, '#')) return UNIT_ATOM;
   }
-  if (!symbol_char(lexer)) return BINDING_END;
+  if (!symbol_char(lexer)) return UNIT_END;
   advance(lexer);
   if (!take(lexer, '-')) take(lexer, '+');
   while (digit_value(lexer->lookahead) < 36) advance(lexer);
-  return BINDING_ATOM;
+  return UNIT_ATOM;
 }
 
-static enum BindingUnit binding_unit(TSLexer *lexer, bool name) {
+static enum ListUnit list_unit(TSLexer *lexer) {
   enum Layout layout = skip_layout(lexer);
-  if (layout == LAYOUT_DISPATCH) return binding_dispatch(lexer);
-  if (layout != LAYOUT_FORM || !has_character(lexer)) return BINDING_END;
-  if (take(lexer, '(')) return BINDING_OPEN;
-  if (take(lexer, '[')) return name ? BINDING_END : BINDING_OPEN;
-  if (take(lexer, ')') || take(lexer, ']')) return BINDING_CLOSE;
-  if (take(lexer, '\'') || take(lexer, '`')) return BINDING_PREFIX;
+  if (layout == LAYOUT_DISPATCH) return list_dispatch(lexer);
+  if (layout != LAYOUT_FORM || !has_character(lexer)) return UNIT_END;
+  if (take(lexer, '(')) return UNIT_LIST;
+  if (take(lexer, '[')) return UNIT_VECTOR;
+  if (take(lexer, ')') || take(lexer, ']')) return UNIT_CLOSE;
+  if (take(lexer, '\'') || take(lexer, '`')) return UNIT_PREFIX;
   if (take(lexer, ',')) {
     take(lexer, '@');
-    return BINDING_PREFIX;
+    return UNIT_PREFIX;
   }
   if (take(lexer, '?')) {
-    if (lexer->eof(lexer)) return BINDING_END;
+    if (lexer->eof(lexer)) return UNIT_END;
     if (take(lexer, '\\')) escape_value(lexer, true);
     else take_scalar(lexer);
-    return BINDING_ATOM;
+    return UNIT_ATOM;
   }
   if (take(lexer, '"')) {
     while (!lexer->eof(lexer) && lexer->lookahead != '"') string_unit(lexer);
-    if (!take(lexer, '"')) return BINDING_END;
-    return BINDING_ATOM;
+    if (!take(lexer, '"')) return UNIT_END;
+    return UNIT_ATOM;
   }
   if (
     lexer->lookahead == '.' ||
-    (name &&
-      (digit_value(lexer->lookahead) < 10 ||
-        lexer->lookahead == '+' ||
-        lexer->lookahead == '-'))
+    digit_value(lexer->lookahead) < 10 ||
+    lexer->lookahead == '+' ||
+    lexer->lookahead == '-'
   ) {
     bool symbol = true;
     enum Token kind = number_kind(lexer, &symbol);
-    if (kind == CLOSING_DOT) return BINDING_NAME;
-    if (kind != TOKEN_COUNT) return BINDING_ATOM;
-    if (!symbol) return BINDING_DOT;
+    if (kind == CLOSING_DOT) return UNIT_NAME;
+    if (kind != TOKEN_COUNT) return UNIT_ATOM;
+    if (!symbol) return UNIT_DOT;
   }
   skip_symbol(lexer);
-  return BINDING_NAME;
+  return UNIT_NAME;
 }
 
-static bool binding_list_ahead(TSLexer *lexer) {
-  advance(lexer);
+static bool skip_value(TSLexer *lexer, enum ListUnit unit) {
+  while (unit == UNIT_PREFIX) unit = list_unit(lexer);
+  if (unit == UNIT_NAME || unit == UNIT_ATOM) return true;
+  if (unit != UNIT_LIST && unit != UNIT_VECTOR) return false;
+  unsigned depth = 1;
+  do {
+    unit = list_unit(lexer);
+    if (unit == UNIT_END) return false;
+    if (unit == UNIT_LIST || unit == UNIT_VECTOR) depth++;
+    if (unit == UNIT_CLOSE) depth--;
+  } while (depth);
+  return true;
+}
+
+static bool proper_tail(TSLexer *lexer, bool require_value) {
   for (;;) {
-    enum BindingUnit item = binding_unit(lexer, true);
-    if (item == BINDING_CLOSE) return true;
-    if (item == BINDING_NAME) continue;
-    if (item != BINDING_OPEN || binding_unit(lexer, true) != BINDING_NAME)
+    enum ListUnit unit = list_unit(lexer);
+    if (unit == UNIT_CLOSE) return !require_value;
+    if (!skip_value(lexer, unit)) return false;
+    require_value = false;
+  }
+}
+
+static bool clauses_ahead(TSLexer *lexer) {
+  enum ListUnit next;
+  do {
+    if (!proper_tail(lexer, true)) return false;
+    next = list_unit(lexer);
+  } while (next == UNIT_LIST);
+  return next == UNIT_CLOSE;
+}
+
+static bool bindings_ahead(TSLexer *lexer) {
+  for (;;) {
+    enum ListUnit item = list_unit(lexer);
+    if (item == UNIT_CLOSE) return proper_tail(lexer, false);
+    if (item == UNIT_NAME) continue;
+    if (item != UNIT_LIST || list_unit(lexer) != UNIT_NAME) return false;
+    enum ListUnit value = list_unit(lexer);
+    if (value == UNIT_CLOSE) continue;
+    if (!skip_value(lexer, value) || list_unit(lexer) != UNIT_CLOSE)
       return false;
-    enum BindingUnit value = binding_unit(lexer, false);
-    if (value == BINDING_CLOSE) continue;
-    while (value == BINDING_PREFIX) value = binding_unit(lexer, false);
-    if (value == BINDING_END || value == BINDING_DOT) return false;
-    unsigned depth = value == BINDING_OPEN;
-    while (depth) {
-      enum BindingUnit unit = binding_unit(lexer, false);
-      if (unit == BINDING_END) return false;
-      if (unit == BINDING_OPEN) depth++;
-      if (unit == BINDING_CLOSE) depth--;
-    }
-    if (binding_unit(lexer, false) != BINDING_CLOSE) return false;
   }
 }
 
@@ -983,7 +995,6 @@ template_marker(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     return true;
   }
   if (valid[END_UNQUOTE] || valid[END_ARGUMENT_UNQUOTE]) {
-    // At depth zero the grammar remembers the enclosing template.
     if (!scanner->depth)
       scanner->argument_template = valid[END_ARGUMENT_UNQUOTE];
     ++scanner->depth;
@@ -1025,7 +1036,6 @@ bool tree_sitter_elisp_external_scanner_scan(
 ) {
   if (!payload) return false;
   Scanner *scanner = payload;
-  // A separate extra lets edits after a comment or skipped data recheck the form head.
   if (scanner->after_extra && valid[EXTRA_BOUNDARY]) {
     scanner->after_extra = false;
     lexer->result_symbol = EXTRA_BOUNDARY;
@@ -1041,11 +1051,19 @@ bool tree_sitter_elisp_external_scanner_scan(
       return true;
     }
   }
-  if (valid[BINDINGS_AHEAD] && !valid[AFTER_LIST] && lexer->lookahead == '(') {
+  if (
+    !valid[AFTER_LIST] &&
+    lexer->lookahead == '(' &&
+    (valid[CLAUSES_AHEAD] || valid[BINDINGS_AHEAD])
+  ) {
     lexer->mark_end(lexer);
-    if (!binding_list_ahead(lexer)) return false;
+    advance(lexer);
+    if (valid[CLAUSES_AHEAD]) {
+      lexer->result_symbol = CLAUSES_AHEAD;
+      return clauses_ahead(lexer);
+    }
     lexer->result_symbol = BINDINGS_AHEAD;
-    return true;
+    return bindings_ahead(lexer);
   }
   if (template_marker(scanner, lexer, valid)) return true;
   if (lexer->lookahead < 0) return false;
@@ -1054,7 +1072,6 @@ bool tree_sitter_elisp_external_scanner_scan(
     lexer->result_symbol = STRING_QUOTE;
     return true;
   }
-  // Only continue a token where no form starts; recovery marks all valid.
   if (!valid[CHARACTER_START]) {
     if (valid[SKIP_EOF]) {
       if (!skip_part(lexer, valid)) return false;
@@ -1072,8 +1089,6 @@ bool tree_sitter_elisp_external_scanner_scan(
       return true;
     }
     if (valid[SCANNED_ESCAPE] && take(lexer, '\\')) {
-      // The generated lexer reads EOF and decode failures as blanks and may
-      // split a UTF-16 pair, so it only reads printable ASCII here.
       if (!has_character(lexer)) return false;
       int32_t c = take_scalar(lexer);
       if (c < 0 || (c > ' ' && c < 0x80)) return false;

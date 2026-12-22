@@ -296,6 +296,30 @@ Only the first argument of an interactive declaration is an expression
         (symbol)))))
 
 ==================
+An incomplete if keeps a definition candidate and its nested interactive data
+==================
+(if (defun f () (interactive (if (let ((a (if x a))))))))
+---
+
+(source_file
+  (list
+    (symbol)
+    (defun_or_list
+      (symbol)
+      (symbol)
+      (list)
+      (list
+        (symbol)
+        (list
+          (symbol)
+          (list
+            (symbol)
+            (list
+              (list
+                (symbol)
+                (list (symbol) (symbol) (symbol))))))))))
+
+==================
 An interactive descriptor that only resembles let keeps its header role
 ==================
 (defun f () (interactive (let x)) y)
@@ -917,6 +941,27 @@ An empty clause or dotted tail restores candidates in ordinary arguments
     tail: (symbol)))
 
 ==================
+A dot in a clause changes earlier roles but a dot inside its body does not
+==================
+(cond (let (if x y)) (p (a . b)))
+(cond (let (if x y)) (p . q))
+---
+
+(source_file
+  (cond_form
+    head: (symbol)
+    clause: (cond_clause
+      condition: (symbol)
+      body: (if_form head: (symbol) condition: (symbol) then: (symbol)))
+    clause: (cond_clause
+      condition: (symbol)
+      body: (list (symbol) tail: (symbol))))
+  (list
+    (symbol)
+    (let_or_list (symbol) (list (symbol) (symbol) (symbol)))
+    (list (symbol) tail: (symbol))))
+
+==================
 Condition and body roles preserve all pattern positions in a clause
 ==================
 (cond (string-trim x "." "[") (looking-at "." (progn)))
@@ -942,6 +987,23 @@ Condition and body roles preserve all pattern positions in a clause
             (regexp_wildcard))))
       body: (progn_form
         head: (symbol)))))
+
+==================
+A short or dotted argument list keeps candidates in its nested arguments
+==================
+(m (if (while)) (if x y . z) (while p . q) (progn (if x y) . t))
+---
+
+(source_file
+  (list
+    (symbol)
+    (list (symbol) (list (symbol)))
+    (list (symbol) (symbol) (symbol) tail: (symbol))
+    (list (symbol) (symbol) tail: (symbol))
+    (list
+      (symbol)
+      (if_or_list (symbol) (symbol) (symbol))
+      tail: (t))))
 
 ==================
 A candidate branch retains nested alternatives without assuming evaluation

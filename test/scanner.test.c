@@ -72,12 +72,17 @@ static void check_extra_lookahead(void) {
   assert(check_scan("#@00abc", 7, SKIP_TO_END_MARKER, 4) == 4);
 }
 
-static void check_binding_lookahead(void) {
-  const char source[] =
-    "(let (x ?\\)) ; )\n(y #'(lambda () \"[)\")) #@1)\x1f(z #1=[a])) body";
+static void check_form_lookahead(void) {
+  const char bindings[] =
+    "(let (x ?\\)) ; )\n(y #'(lambda () \"[)\")) #@1)\x1f(z #1=[a])) body) next";
+  const char clauses[] = "(p (x . y)) ; )\n([a] \"(\") #@1 )\x1f) next";
   assert(
-    check_scan(source, strlen(source), BINDINGS_AHEAD, 0) ==
-    strlen(source) - strlen(" body")
+    check_scan(bindings, strlen(bindings), BINDINGS_AHEAD, 0) ==
+    strlen(bindings) - strlen(" next")
+  );
+  assert(
+    check_scan(clauses, strlen(clauses), CLAUSES_AHEAD, 0) ==
+    strlen(clauses) - strlen(" next")
   );
 }
 
@@ -223,11 +228,18 @@ int main(void) {
     {"#^", CHAR_TABLE_MARKER, -1},
     {"#&0001\"\"", BOOL_MARKER, 2},
     {"#&1 ;", BOOL_MARKER, -1},
-    {"((\\.5e3 1) (#:foo) ##)", BINDINGS_AHEAD, 0},
-    {"((.5e3 1))", BINDINGS_AHEAD, -1},
-    {"((x . y))", BINDINGS_AHEAD, -1},
-    {"((x a b))", BINDINGS_AHEAD, -1},
+    {"((\\.5e3 1) (#:foo) ##))", BINDINGS_AHEAD, 0},
+    {"((.5e3 1)))", BINDINGS_AHEAD, -1},
+    {"((x . y)))", BINDINGS_AHEAD, -1},
+    {"((x a b)))", BINDINGS_AHEAD, -1},
     {"((x \"unfinished)", BINDINGS_AHEAD, -1},
+    {"((x y)) body . z)", BINDINGS_AHEAD, -1},
+    {"((x y)) body", BINDINGS_AHEAD, -1},
+    {"(p) ())", CLAUSES_AHEAD, -1},
+    {"(p) [x])", CLAUSES_AHEAD, -1},
+    {"(p . q))", CLAUSES_AHEAD, -1},
+    {"(p) . q)", CLAUSES_AHEAD, -1},
+    {"(p)", CLAUSES_AHEAD, -1},
     {"`a", OPEN_BACKQUOTE, 0},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
@@ -242,7 +254,7 @@ int main(void) {
   check_scan("\\\0", 2, SCANNED_ESCAPE, 2);
   check_scan("\\", 1, SCANNED_ESCAPE, -1);
   check_extra_lookahead();
-  check_binding_lookahead();
+  check_form_lookahead();
   check_boundary_lookahead();
   check_extra_boundary("\n", COMMENT_END, 0);
   check_extra_boundary("\x1f;x", SKIP_TERMINATOR, 1);

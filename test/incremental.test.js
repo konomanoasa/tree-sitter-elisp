@@ -55,11 +55,20 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "completing and shortening an if changes a nested definition between candidate and expression",
-    initial: "(if (defun f () x))",
+    name: "completing and shortening an if reclassifies a definition and its interactive descriptor",
+    initial: "(if (defun f () (interactive (if (let ((a (if x a))))))))",
     edits: [
-      { startIndex: 18, remove: "", insert: " y" },
-      { startIndex: 18, remove: " y", insert: "" },
+      { startIndex: 56, remove: "", insert: " y" },
+      { startIndex: 56, remove: " y", insert: "" },
+    ],
+  },
+  {
+    name: "repairing a defun head restores the dotted list around nested progn candidates",
+    initial:
+      '(defun f (x) (cond (cond (progn (progn (let ((a (defun f () "d" (progn (let ((a (let ((a (let ((cond (if x a))))))))) . t) . n)))) b . c) . n) . n))) . y)',
+    edits: [
+      { startIndex: 4, remove: "", insert: " . z", hasError: true },
+      { startIndex: 4, remove: " . z", insert: "" },
     ],
   },
   {
