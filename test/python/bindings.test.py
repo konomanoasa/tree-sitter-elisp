@@ -19,7 +19,7 @@ class BindingsTest(unittest.TestCase):
         self.assertFalse(tree.root_node.has_error)
         self.assertEqual(tree.root_node.text, source)
 
-    def test_packaged_highlights_capture_comment_and_regexp_quantifier(self):
+    def test_packaged_highlights_capture_comment_and_string_argument(self):
         language = Language(grammar.language())
         tree = Parser(language).parse(b'; hello\n(looking-at "a+")')
         query = Query(language, grammar.HIGHLIGHTS_QUERY)
@@ -27,7 +27,7 @@ class BindingsTest(unittest.TestCase):
         self.assertEqual(
             [node.text for node in captures["comment"]], [b";", b" hello"]
         )
-        self.assertEqual([node.text for node in captures["operator"]], [b"+"])
+        self.assertEqual([node.text for node in captures["string"]], [b"a+"])
 
     def test_package_contains_python_type_files(self):
         package = files(grammar)

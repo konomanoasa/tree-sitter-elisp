@@ -24,7 +24,6 @@ fn invalid_utf8_is_not_a_nul_or_a_replacement_character() {
     (b"\"a\0b\"", false),
     (b"\"a\xffb\"", true),
     (b"\"a\\\xffb\"", true),
-    (b"(looking-at \"a\xffb\")", true),
     (b";a\xffb\nx", true),
     (b"#@1\xff\x1fx", true),
     (b"#@1 \xffb\x1fx", true),
@@ -122,13 +121,13 @@ fn parses_source_and_exposes_node_types_and_highlights() {
   while let Some((matched, index)) = captures.next() {
     let capture = matched.captures()[*index];
     let name = query.capture_names()[capture.index as usize];
-    if matches!(name, "comment" | "operator") {
+    if matches!(name, "comment" | "string") {
       highlights
         .push((name, capture.node.utf8_text(source.as_bytes()).unwrap()));
     }
   }
   assert_eq!(
     highlights,
-    [("comment", ";"), ("comment", " hello"), ("operator", "+")]
+    [("comment", ";"), ("comment", " hello"), ("string", "a+")]
   );
 }

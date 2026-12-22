@@ -278,12 +278,6 @@
 (bool_vector
   length: (integer) @number)
 
-(regexp_count
-  (regexp_digits) @number)
-
-(regexp_backreference
-  (regexp_digit) @string.special.symbol)
-
 (float
   [
     (number_digits)
@@ -382,66 +376,3 @@
   "="
   (load_file_name)
 ] @punctuation.special
-
-(regexp_character) @string.regexp
-
-(regexp_operator) @operator
-
-[
-  (regexp_class_code)
-  (regexp_letters)
-] @character.special
-
-(regexp_wildcard
-  "." @character.special)
-
-(regexp_line_start
-  "^" @operator)
-
-(regexp_line_end
-  "$" @operator)
-
-(regexp_buffer_start
-  "`" @operator)
-
-(regexp_assertion
-  [
-    "_"
-    (regexp_assertion_code)
-  ] @operator)
-
-(regexp_character_class
-  code: (regexp_character) @character.special)
-
-(regexp_quoted_character
-  (regexp_character) @string.escape)
-
-(regexp_bracket
-  "^" @operator)
-
-(regexp_range
-  "-" @operator)
-
-(regexp_alternation
-  "|" @operator)
-
-(regexp_interval
-  [
-    "{"
-    "}"
-  ] @punctuation.bracket)
-
-(regexp_quantifier
-  "?" @operator)
-
-(regexp_interval
-  "," @punctuation.delimiter)
-
-(regexp_group
-  "?" @punctuation.special)
-
-(regexp_group
-  ":" @punctuation.delimiter)
-
-(regexp_named_class
-  ":" @punctuation.delimiter)

@@ -52,7 +52,7 @@ static Input input_for(const char *source, size_t length) {
 static size_t
 check_scan(const char *source, size_t length, enum Token token, int end) {
   Input input = input_for(source, length);
-  bool valid[TOKEN_COUNT] = {[STRING_QUOTE] = true};
+  bool valid[TOKEN_COUNT] = {0};
   valid[token] = true;
   Scanner scanner = {0};
   bool accepted =
@@ -137,43 +137,17 @@ check_extra_boundary(const char *source, enum Token end, size_t position) {
   );
 }
 
-static void check_class_lookahead(void) {
-  void *scanner = tree_sitter_elisp_external_scanner_create();
-  const bool valid[TOKEN_COUNT] =
-    {[RX_SET_CHAR] = true, [RX_CLASS_OPEN] = true, [STRING_QUOTE] = true};
-  char saved[1];
-  Input input = input_for("[:a[:b]", 7);
-  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
-  assert(input.lexer.result_symbol == RX_SET_CHAR && input.end == 1);
-  assert(input.position == input.length);
-  assert(tree_sitter_elisp_external_scanner_serialize(scanner, saved) == 1);
-  tree_sitter_elisp_external_scanner_deserialize(scanner, NULL, 0);
-  assert(tree_sitter_elisp_external_scanner_serialize(scanner, saved) == 0);
-  tree_sitter_elisp_external_scanner_deserialize(scanner, saved, 1);
-  input = input_for("[:b]", 4);
-  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
-  assert(input.lexer.result_symbol == RX_SET_CHAR && input.position == 1);
-  input = input_for("\"", 1);
-  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
-  assert(input.lexer.result_symbol == STRING_QUOTE);
-  assert(tree_sitter_elisp_external_scanner_serialize(scanner, saved) == 0);
-  input = input_for("[:alpha:]", 9);
-  assert(tree_sitter_elisp_external_scanner_scan(scanner, &input.lexer, valid));
-  assert(input.lexer.result_symbol == RX_CLASS_OPEN && input.end == 1);
-  tree_sitter_elisp_external_scanner_destroy(scanner);
-}
-
 static void check_backquote_depth(void) {
   Scanner scanner =
-    {.depth = 257, .argument_template = true, .no_class_end = true};
+    {.depth = 257, .argument_template = true, .after_extra = true};
   char saved[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
   unsigned length =
     tree_sitter_elisp_external_scanner_serialize(&scanner, saved);
   tree_sitter_elisp_external_scanner_deserialize(&scanner, NULL, 0);
-  assert(!scanner.depth && !scanner.argument_template && !scanner.no_class_end);
+  assert(!scanner.depth && !scanner.argument_template && !scanner.after_extra);
   tree_sitter_elisp_external_scanner_deserialize(&scanner, saved, length);
   assert(
-    scanner.depth == 257 && scanner.argument_template && scanner.no_class_end
+    scanner.depth == 257 && scanner.argument_template && scanner.after_extra
   );
 
   Input input = input_for(",@", 2);
@@ -197,9 +171,6 @@ int main(void) {
     enum Token token;
     int end;
   } cases[] = {
-    {"12\\061", RX_DIGIT, 2},
-    {"alph\\141", RX_LETTER, 4},
-    {"\\056", RX_ESCAPED_ANY, 0},
     {".)", CLOSING_DOT, 1},
     {". ]", CLOSING_DOT, -1},
     {"?\\M-\\C-x.", CHARACTER_START, 1},
@@ -258,14 +229,13 @@ int main(void) {
   check_boundary_lookahead();
   check_extra_boundary("\n", COMMENT_END, 0);
   check_extra_boundary("\x1f;x", SKIP_TERMINATOR, 1);
-  check_class_lookahead();
   check_backquote_depth();
-  Input quote = input_for("\"", 1);
-  const bool valid[TOKEN_COUNT] = {[STRING_QUOTE] = true};
+  Input input = input_for("?", 1);
+  const bool valid[TOKEN_COUNT] = {[CHARACTER_START] = true};
   char saved = 1;
   tree_sitter_elisp_external_scanner_deserialize(NULL, &saved, 1);
   assert(tree_sitter_elisp_external_scanner_serialize(NULL, &saved) == 0);
-  assert(!tree_sitter_elisp_external_scanner_scan(NULL, &quote.lexer, valid));
+  assert(!tree_sitter_elisp_external_scanner_scan(NULL, &input.lexer, valid));
   tree_sitter_elisp_external_scanner_destroy(NULL);
   return 0;
 }

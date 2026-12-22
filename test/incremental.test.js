@@ -349,37 +349,13 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "renaming and restoring the call head reclassifies the same literal",
+    name: "renaming the call and shifting a string argument preserve its contents",
     initial: '(string-match "猫+" text)',
     edits: [
-      {
-        startIndex: 1,
-        remove: "string-match",
-        insert: "message",
-        patterns: [],
-      },
-      {
-        startIndex: 1,
-        remove: "message",
-        insert: "string-match",
-        patterns: ["猫+"],
-      },
-    ],
-  },
-  {
-    name: "inserting and removing a split argument moves the regexp positions",
-    initial: '(split-string text "[a-z]" t ".")',
-    edits: [
-      { startIndex: 14, remove: "", insert: "nil ", patterns: [] },
-      { startIndex: 14, remove: "nil ", insert: "", patterns: ["[a-z]", "."] },
-    ],
-  },
-  {
-    name: "repairing a bracket changes a plain string back to a regexp",
-    initial: '(looking-at "[a]")',
-    edits: [
-      { startIndex: 15, remove: "]", insert: "", patterns: [] },
-      { startIndex: 15, remove: "", insert: "]", patterns: ["[a]"] },
+      { startIndex: 1, remove: "string-match", insert: "message" },
+      { startIndex: 1, remove: "message", insert: "string-match" },
+      { startIndex: 14, remove: "", insert: "nil " },
+      { startIndex: 14, remove: "nil ", insert: "" },
     ],
   },
   {
@@ -395,29 +371,6 @@ for (const { name, initial, edits } of [
     initial: '("猫")',
     edits: [{ startIndex: 3, remove: "", insert: "犬" }],
   },
-  {
-    name: "editing a named class changes only its own trim argument",
-    initial: '(string-trim x "[[:digit:]]" "[[:alpha:]]")',
-    edits: [
-      { startIndex: 19, remove: "digit", insert: "other", classes: 2 },
-      { startIndex: 19, remove: "other", insert: "digit", classes: 2 },
-      { startIndex: 24, remove: ":", insert: "", classes: 1 },
-      {
-        startIndex: 24,
-        remove: "",
-        insert: ":",
-        patterns: ["[[:digit:]]", "[[:alpha:]]"],
-        classes: 2,
-      },
-      {
-        startIndex: 20,
-        remove: "",
-        insert: ":",
-        patterns: ["[[:alpha:]]"],
-        classes: 1,
-      },
-    ],
-  },
 ]) {
   test(name, () => {
     const parser = createParser();
@@ -425,14 +378,7 @@ for (const { name, initial, edits } of [
     let source = initial;
     let tree = parser.parse(source);
     assert.equal(tree.rootNode.hasError, false);
-    for (const {
-      startIndex,
-      remove,
-      insert,
-      hasError = false,
-      patterns,
-      classes,
-    } of edits) {
+    for (const { startIndex, remove, insert, hasError = false } of edits) {
       const end = startIndex + remove.length;
       assert.equal(source.slice(startIndex, end), remove);
       const previous = source;
@@ -452,18 +398,6 @@ for (const { name, initial, edits } of [
       assert.equal(reference.hasError, hasError, source);
       if (hasError) continue;
       assert.deepEqual(snapshot(root), snapshot(reference), source);
-      if (patterns)
-        assert.deepEqual(
-          root.descendantsOfType("regexp").map((node) => node.text),
-          patterns,
-          source,
-        );
-      if (classes !== undefined)
-        assert.equal(
-          root.descendantsOfType("regexp_named_class").length,
-          classes,
-          source,
-        );
     }
   });
 }

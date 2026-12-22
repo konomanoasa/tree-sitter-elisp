@@ -19,27 +19,6 @@ test("printed char tables retain nested subtable slots", () => {
   assert.equal(subtable.namedChildCount, subtableSlots + 2);
 });
 
-test("ignored host escapes and named or numerical delimiters retain their source spelling", () => {
-  const source = String.raw`(looking-at "\N{REVERSE SOLIDUS}\ (a\134)\x2b")`;
-  const root = createParser().parse(source).rootNode;
-  assert.equal(root.hasError, false);
-  const [repetition] = root.descendantsOfType("regexp_repetition");
-  assert.equal(repetition.childForFieldName("operand")?.type, "regexp_group");
-  assert.equal(
-    repetition.childForFieldName("quantifier")?.type,
-    "regexp_quantifier",
-  );
-  assert.deepEqual(
-    repetition.descendantsOfType("escape_sequence").map((node) => node.text),
-    [
-      String.raw`\N{REVERSE SOLIDUS}`,
-      "\\ ",
-      String.raw`\134`,
-      String.raw`\x2b`,
-    ],
-  );
-});
-
 test("char tables and subtables require their structural slot counts", () => {
   const parser = createParser();
   for (const [prefix, count, hasError] of [
@@ -105,7 +84,7 @@ test("a label reference in subtable depth accepts each structural slot count", (
   }
 });
 
-test("text properties retain ordinary form structure and regexp arguments", () => {
+test("text properties retain ordinary forms with dotted tails and string values", () => {
   for (const form of [
     "face",
     "[face]",
@@ -171,104 +150,4 @@ test("hash comments and skipped data may precede every closer except after a tai
     ])
       assert.equal(parser.parse(source).rootNode.hasError, hasError, source);
   }
-});
-
-test("regexp groups preserve repeated and oversized capture numbers", () => {
-  const parser = createParser();
-  for (const { pattern, numbers } of [
-    { pattern: String.raw`\(a\(?1:b\)\)`, numbers: [null, "1"] },
-    { pattern: String.raw`\(?1:a\(?1:b\)\)`, numbers: ["1", "1"] },
-    { pattern: String.raw`\(?1:a\)\(?1:b\)`, numbers: ["1", "1"] },
-    { pattern: String.raw`\(?4294967296:a\)`, numbers: ["4294967296"] },
-  ]) {
-    const source = `(looking-at ${JSON.stringify(pattern)})`;
-    const root = parser.parse(source).rootNode;
-    assert.equal(root.hasError, false, source);
-    const [literal] = root.descendantsOfType("string");
-    const regexp = literal.childForFieldName("pattern");
-    assert.ok(regexp && regexp.type === "regexp", source);
-    assert.deepEqual(
-      regexp
-        .descendantsOfType("regexp_group")
-        .map((group) => group.childForFieldName("number")?.text ?? null),
-      numbers,
-      source,
-    );
-  }
-});
-
-test("regexp intervals preserve counts beyond the implementation limits", () => {
-  const root = createParser().parse(
-    String.raw`(looking-at "x\\{65536\\}y\\{0002,18446744073709551616\\}")`,
-  ).rootNode;
-  assert.equal(root.hasError, false);
-  assert.deepEqual(
-    root.descendantsOfType("regexp_count").map((node) => node.text),
-    ["65536", "0002", "18446744073709551616"],
-  );
-});
-
-test("regexp range endpoints and class codes exclude ignored host escapes", () => {
-  const source = String.raw`(looking-at "[a\ -\u007a\ ]\\sw\ x")`;
-  const root = createParser().parse(source).rootNode;
-  assert.equal(root.hasError, false);
-  const fields = root
-    .descendantsOfType(["regexp_range", "regexp_character_class"])
-    .flatMap((node) =>
-      node.children.map((child, i) => [node.fieldNameForChild(i), child.text]),
-    )
-    .filter(([name]) => name);
-  assert.deepEqual(fields, [
-    ["start", "a"],
-    ["operator", "-"],
-    ["end", String.raw`\u007a`],
-    ["code", "w"],
-  ]);
-});
-
-test("consecutive quantifiers share one operand and keep the lazy modifier on the first plus", () => {
-  const root = createParser().parse('(looking-at "a+?+")').rootNode;
-  assert.equal(root.hasError, false);
-  const repetitions = root.descendantsOfType("regexp_repetition");
-  assert.equal(repetitions.length, 1);
-  const [repetition] = repetitions;
-  assert.equal(repetition.childForFieldName("operand")?.text, "a");
-  assert.deepEqual(
-    repetition
-      .childrenForFieldName("quantifier")
-      .map((node) => [
-        node.type,
-        node.text,
-        node.childForFieldName("operator")?.text,
-        node.childForFieldName("modifier")?.text,
-      ]),
-    [
-      ["regexp_quantifier", "+?", "+", "?"],
-      ["regexp_quantifier", "+", "+", undefined],
-    ],
-  );
-});
-
-test("a question mark after an interval starts a quantifier and repeated lazy markers stay with it", () => {
-  const root = createParser().parse(
-    String.raw`(looking-at "a+??b\\{2\\}???")`,
-  ).rootNode;
-  assert.equal(root.hasError, false);
-  assert.deepEqual(
-    root.descendantsOfType("regexp_quantifier").map((node) => node.text),
-    ["+??", String.raw`\\{2\\}`, "???"],
-  );
-});
-
-test("ordinary runs stop at reader escapes in class names and repetition counts", () => {
-  const root = createParser().parse(
-    String.raw`(string-match "[[:al\160ha:]]\\{12,3\0645\\}" s)`,
-  ).rootNode;
-  assert.equal(root.hasError, false);
-  assert.deepEqual(
-    root
-      .descendantsOfType(["regexp_class_name", "regexp_count"])
-      .map((n) => n.children.map((c) => c.text)),
-    [["al", "\\160", "ha"], ["12"], ["3", "\\064", "5"]],
-  );
 });

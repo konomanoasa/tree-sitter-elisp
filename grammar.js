@@ -60,50 +60,6 @@ const stringLiteral = ($, open) =>
     token.immediate('"'),
   );
 
-const regexpFunctions = [
-  {
-    positions: [1],
-    names: [
-      "string-match",
-      "string-match-p",
-      "posix-string-match",
-      "looking-at",
-      "looking-at-p",
-      "posix-looking-at",
-      "looking-back",
-      "re-search-forward",
-      "re-search-backward",
-      "search-forward-regexp",
-      "search-backward-regexp",
-      "posix-search-forward",
-      "posix-search-backward",
-      "replace-regexp-in-string",
-      "replace-regexp",
-      "query-replace-regexp",
-      "flush-lines",
-      "keep-lines",
-      "delete-matching-lines",
-      "delete-non-matching-lines",
-      "how-many",
-      "count-matches",
-    ],
-  },
-  {
-    positions: [2],
-    names: [
-      "directory-files-recursively",
-      "string-trim-left",
-      "string-trim-right",
-    ],
-  },
-  {
-    positions: [3],
-    names: ["directory-files", "directory-files-and-attributes"],
-  },
-  { positions: [2, 4], names: ["split-string", "string-split"] },
-  { positions: [2, 3], names: ["string-trim"] },
-];
-
 const stringValue = ($) => choice($.string, $.propertized_string);
 const headerList = ($, name, args) =>
   prec.dynamic(1, seq("(", alias(name, $.symbol), args, ")"));
@@ -164,23 +120,7 @@ function letForm({ $, role, expression, candidate }) {
 }
 
 const binding = ($, role, expression) =>
-  seq(
-    "(",
-    choice(
-      seq(
-        role("name", choice($._name, $._pattern_name)),
-        optional(role("value", expression)),
-      ),
-      prec.dynamic(
-        1,
-        seq(
-          role("name", $._binding_pattern),
-          role("value", alias($._regexp_string, $.string)),
-        ),
-      ),
-    ),
-    ")",
-  );
+  seq("(", role("name", $._name), optional(role("value", expression)), ")");
 
 const forms = {
   if: ({ role, expression }) =>
@@ -313,93 +253,6 @@ const nonList = ($, suffix) =>
     ),
   );
 
-const callRules = {};
-const callConflicts = [];
-
-function callPrefixes(context, role = unclassified) {
-  const prefixes = [];
-  for (const { positions, names } of regexpFunctions) {
-    const after = (count) =>
-      `_regexp${context}_${positions.join("_")}_after_${count}`;
-    const last = Math.max(...positions);
-    callRules[after(0)] = ($) =>
-      role("condition", choice(...names.map((name) => alias(name, $.symbol))));
-    for (let position = 1; position <= last; ++position) {
-      const before = after(position - 1);
-      const next = after(position);
-      prefixes.push({ name: before, count: position, extend: false });
-      if (positions.includes(position)) {
-        const beforePattern = `${before}_pattern`;
-        callRules[beforePattern] = ($) => $[before];
-        callRules[next] = ($) =>
-          choice(
-            seq($[before], role("body", $[context])),
-            prec.dynamic(
-              1,
-              seq(
-                $[beforePattern],
-                role("body", alias($._regexp_string, $.string)),
-              ),
-            ),
-          );
-        callConflicts.push(($) => [$[beforePattern], $[next]]);
-      } else {
-        callRules[next] = ($) => seq($[before], role("body", $[context]));
-      }
-    }
-    prefixes.push({ name: after(last), count: last + 1, extend: true });
-  }
-
-  return prefixes;
-}
-
-const clausePrefixes = callPrefixes("_expression", field);
-const argumentPrefixes = callPrefixes("_argument");
-const listPrefixes = [
-  { name: "_form", count: 1, extend: true },
-  { name: "_form_head", count: 1, extend: true },
-  { name: "_sequence_head", count: 1, extend: true },
-  { name: "_data_head", count: 1, extend: true },
-  ...callPrefixes("_form"),
-];
-
-function listItems($, parity) {
-  const items = [];
-  for (const { name, count, extend } of listPrefixes) {
-    if (parity === undefined) {
-      items.push(extend ? seq($[name], repeat($._form)) : $[name]);
-    } else if (extend) {
-      const pairs = repeat(seq($._form, $._form));
-      items.push(
-        count % 2 === parity
-          ? seq($[name], pairs)
-          : seq($[name], pairs, $._form),
-      );
-    } else if (count % 2 === parity) {
-      items.push($[name]);
-    }
-  }
-  return choice(...items);
-}
-
-function withArguments($, prefixes, args) {
-  return prefixes.map(({ name, extend }) =>
-    extend ? seq($[name], args) : $[name],
-  );
-}
-
-function clause($, expression, role, prefixes) {
-  const body = repeat(role("body", expression));
-  return seq(
-    "(",
-    choice(
-      seq(role("condition", expression), body),
-      ...withArguments($, prefixes, body),
-    ),
-    ")",
-  );
-}
-
 function application($, candidate) {
   const head = candidate
     ? $._argument
@@ -409,7 +262,6 @@ function application($, candidate) {
   const items = choice(
     seq(choice($._form_head, head), args),
     seq($._data_head, repeat($._form)),
-    ...withArguments($, argumentPrefixes, args),
   );
   const sequence = candidate
     ? choice(
@@ -440,76 +292,17 @@ function propertyList($, parity) {
   return seq("(", parity === 0 ? optional(items) : items, ")");
 }
 
-const regexpUnits = [
-  "literal",
-  "any",
-  "start",
-  "end",
-  "operator",
-  "lazy",
-  "set_open",
-  "set_close",
-  "negate",
-  "set_char",
-  "dash",
-  "class_open",
-  "letter",
-  "code",
-  "digit",
-  "comma",
-  "question",
-  "colon",
-  "angle",
-];
-const regexpSlashes = [
-  "group",
-  "special_group",
-  "close",
-  "or",
-  "interval",
-  "interval_end",
-  "assertion",
-  "buffer_start",
-  "symbol_boundary",
-  "word",
-  "syntax",
-  "backref",
-  "quoted",
-];
-
-const skips = ($) => repeat(alias($._rx_skip, $.escape_sequence));
-function unit($, key, spelling, fieldName = "") {
-  const leaf = choice(
-    alias($[`_rx_${key}`], spelling),
-    seq($[`_rx_escaped_${key}`], $._escape_body),
-  );
-  return seq(fieldName ? field(fieldName, leaf) : leaf, skips($));
-}
-const escapedCode = ($, kind, code, fieldName = "") =>
-  seq(
-    $[`_rx_slash_${kind}`],
-    $._escape_body,
-    skips($),
-    unit($, "code", code, fieldName),
-  );
-const classChar = ($, fieldName = "") =>
-  unit($, "set_char", $.regexp_character, fieldName);
-
 export default grammar({
   name: "elisp",
   inline: ($) => [$._non_list_form, $._literal],
   conflicts: ($) => [
-    ...callConflicts.map((rule) => rule($)),
     ...formConflicts.map((rule) => rule($)),
     [$._data_head, $._declaration],
     [$._data_head, $._interactive],
     [$._documentation, $._expression],
-    [$.binding, $._binding_pattern],
-    [$._possible_binding, $._binding_pattern],
   ],
   extras: ($) => [$._space, $.comment, $.skipped_data, $._extra_boundary],
   externals: ($) => [
-    $._string_quote,
     $._closing_dot,
     $._tail_end,
     $._character_start,
@@ -579,9 +372,6 @@ export default grammar({
     $._end_backquote,
     $._end_unquote,
     $._end_argument_unquote,
-    $._rx_skip,
-    ...regexpUnits.flatMap((key) => [$[`_rx_${key}`], $[`_rx_escaped_${key}`]]),
-    ...regexpSlashes.map((key) => $[`_rx_slash_${key}`]),
   ],
 
   rules: {
@@ -626,16 +416,14 @@ export default grammar({
         ),
       ),
     ...formRules,
-    cond_clause: ($) => clause($, $._expression, field, clausePrefixes),
-    _possible_clause: ($) =>
-      clause($, $._argument, unclassified, argumentPrefixes),
-    _pattern_name: ($) =>
-      choice(
-        ...regexpFunctions
-          .filter(({ positions }) => positions.includes(1))
-          .flatMap(({ names }) => names.map((name) => alias(name, $.symbol))),
+    cond_clause: ($) =>
+      seq(
+        "(",
+        field("condition", $._expression),
+        repeat(field("body", $._expression)),
+        ")",
       ),
-    _binding_pattern: ($) => $._pattern_name,
+    _possible_clause: ($) => seq("(", repeat1($._argument), ")"),
     binding_list: ($) =>
       seq("(", repeat(choice(field("name", $._name), $.binding)), ")"),
     binding: ($) => binding($, field, $._expression),
@@ -666,7 +454,6 @@ export default grammar({
         "interactive",
         optional(seq($._expression, repeat($._form))),
       ),
-    ...callRules,
     comment: ($) =>
       seq($.comment_marker, optional($.comment_text), $._comment_end),
     skipped_data: ($) =>
@@ -745,140 +532,6 @@ export default grammar({
     octal_digits: () => token.immediate(/[0-7]{1,3}/),
     hex_digits: () => token.immediate(/[0-9a-fA-F]+/),
     character_name: () => token.immediate(/[A-Za-z0-9 \t\n\v\f\r()-]+/),
-    _regexp_string: ($) =>
-      seq(
-        alias($._string_quote, '"'),
-        skips($),
-        optional(field("pattern", $.regexp)),
-        alias($._string_quote, '"'),
-      ),
-    regexp: ($) =>
-      choice(
-        seq(
-          $.regexp_branch,
-          repeat(seq($.regexp_alternation, optional($.regexp_branch))),
-        ),
-        repeat1(seq($.regexp_alternation, optional($.regexp_branch))),
-      ),
-    regexp_alternation: ($) => escapedCode($, "or", "|"),
-    regexp_branch: ($) =>
-      choice(
-        seq($.regexp_line_start, repeat($._regexp_piece)),
-        repeat1($._regexp_piece),
-      ),
-    _regexp_piece: ($) =>
-      choice($.regexp_buffer_start, $._regexp_atom, $.regexp_repetition),
-    _regexp_atom: ($) =>
-      choice(
-        $.regexp_literal,
-        $.regexp_wildcard,
-        $.regexp_group,
-        $.regexp_bracket,
-        $.regexp_line_end,
-        $.regexp_assertion,
-        $.regexp_character_class,
-        $.regexp_backreference,
-        $.regexp_quoted_character,
-      ),
-    regexp_literal: ($) => unit($, "literal", $.regexp_character),
-    regexp_wildcard: ($) => unit($, "any", "."),
-    regexp_line_start: ($) => unit($, "start", "^"),
-    regexp_buffer_start: ($) => escapedCode($, "buffer_start", "`"),
-    regexp_line_end: ($) => unit($, "end", "$"),
-    regexp_group: ($) =>
-      seq(
-        choice(
-          escapedCode($, "group", "(", "opening"),
-          seq(
-            escapedCode($, "special_group", "(", "opening"),
-            $._regexp_group_kind,
-          ),
-        ),
-        optional(field("body", $.regexp)),
-        escapedCode($, "close", ")", "closing"),
-      ),
-    _regexp_group_kind: ($) =>
-      seq(
-        unit($, "question", "?"),
-        optional(field("number", $.regexp_count)),
-        unit($, "colon", ":"),
-      ),
-    regexp_repetition: ($) =>
-      prec.left(
-        seq(
-          field("operand", $._regexp_atom),
-          repeat1(field("quantifier", $.regexp_quantifier)),
-        ),
-      ),
-    regexp_quantifier: ($) =>
-      choice(
-        $.regexp_interval,
-        prec.right(
-          seq(
-            unit($, "operator", $.regexp_operator, "operator"),
-            repeat(unit($, "lazy", "?", "modifier")),
-          ),
-        ),
-      ),
-    regexp_interval: ($) =>
-      seq(
-        escapedCode($, "interval", "{", "opening"),
-        optional(
-          choice(
-            field("count", $.regexp_count),
-            seq(
-              optional(field("minimum", $.regexp_count)),
-              $._regexp_interval_rest,
-            ),
-          ),
-        ),
-        escapedCode($, "interval_end", "}", "closing"),
-      ),
-    _regexp_interval_rest: ($) =>
-      seq(unit($, "comma", ","), optional(field("maximum", $.regexp_count))),
-    regexp_count: ($) => repeat1(unit($, "digit", $.regexp_digits)),
-    regexp_bracket: ($) =>
-      seq(
-        unit($, "set_open", "[", "opening"),
-        optional(unit($, "negate", "^")),
-        repeat1(choice(classChar($), $.regexp_range, $.regexp_named_class)),
-        unit($, "set_close", "]", "closing"),
-      ),
-    regexp_range: ($) =>
-      seq(
-        classChar($, "start"),
-        unit($, "dash", "-", "operator"),
-        classChar($, "end"),
-      ),
-    regexp_named_class: ($) =>
-      seq(
-        unit($, "class_open", "["),
-        unit($, "colon", ":"),
-        field("name", $.regexp_class_name),
-        unit($, "colon", ":"),
-        unit($, "set_close", "]"),
-      ),
-    regexp_class_name: ($) => repeat1(unit($, "letter", $.regexp_letters)),
-    regexp_assertion: ($) =>
-      choice(
-        escapedCode($, "assertion", $.regexp_assertion_code),
-        seq(
-          escapedCode($, "symbol_boundary", "_"),
-          unit($, "angle", $.regexp_assertion_code),
-        ),
-      ),
-    regexp_character_class: ($) =>
-      choice(
-        escapedCode($, "word", $.regexp_class_code),
-        seq(
-          escapedCode($, "syntax", $.regexp_class_code),
-          unit($, "code", $.regexp_character, "code"),
-        ),
-      ),
-    regexp_backreference: ($) =>
-      escapedCode($, "backref", $.regexp_digit, "group"),
-    regexp_quoted_character: ($) =>
-      escapedCode($, "quoted", $.regexp_character),
     _form: ($) => choice($._non_list_form, $.list, $.object_definition),
     _name: ($) => choice($._symbol, $._rejected_number),
     _rejected_number: ($) =>
@@ -939,7 +592,13 @@ export default grammar({
     list: ($) =>
       seq(
         "(",
-        optional(seq(listItems($), optional(listTail($, $._form)))),
+        optional(
+          seq(
+            choice($._form, $._form_head, $._sequence_head, $._data_head),
+            repeat($._form),
+            optional(listTail($, $._form)),
+          ),
+        ),
         ")",
       ),
     vector: ($) => seq("[", repeat($._form), "]"),
@@ -1002,8 +661,8 @@ export default grammar({
         alias($._property_definition, $.object_definition),
       ),
     _property_definition: ($) => definition($, $._properties),
-    _even_property_items: ($) => listItems($, 0),
-    _odd_property_items: ($) => listItems($, 1),
+    _even_property_items: ($) => repeat1(seq($._form, $._form)),
+    _odd_property_items: ($) => seq(optional($._even_property_items), $._form),
     _even_property_list: ($) => propertyList($, 0),
     _odd_property_list: ($) => propertyList($, 1),
     _odd_property_tail: ($) =>
@@ -1113,6 +772,6 @@ export default grammar({
     _symbol_spelling: () =>
       token(choice(symbolPattern, symbolThroughBackslash)),
     _unmatchable: () => token(seq(/[\s\S]/, /[^\s\S]/)),
-    string: ($) => stringLiteral($, alias($._string_quote, '"')),
+    string: ($) => stringLiteral($, '"'),
   },
 });

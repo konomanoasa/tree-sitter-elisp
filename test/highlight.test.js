@@ -49,29 +49,21 @@ function highlightedSpans(source) {
   ].map(([, cls, text]) => [text, cls.replaceAll(" ", ".")]);
 }
 
-test("final highlights distinguish regexp operators, Lisp escapes, string contents and comments", () => {
+test("string arguments highlight only Lisp escapes within the text", () => {
   const spans = highlightedSpans(String.raw`(looking-at "\056+") ; comment
-(message ";") (looking-at "[")
-t nil :key
-(looking-at "[a-z]")
-(looking-at "^\\(x\\)\\1\\{2\\}$")`);
+(message ";") (looking-at "[") [t nil :key]
+(string-match "a+\\.[a-z]" text)`);
   for (const [text, expected] of [
     ["\\", "string.escape"],
     ["056", "string.escape"],
-    ["+", "operator"],
+    ["+", "string"],
     [" comment", "comment"],
     ["t", "constant.builtin"],
     ["nil", "constant.builtin"],
     [":key", "keyword"],
-
-    ["a", "string.regexp"],
-    ["-", "operator"],
-    ["z", "string.regexp"],
-    ["^", "operator"],
-    ["$", "operator"],
-    ["1", "string.special.symbol"],
-    ["{", "punctuation.bracket"],
-    ["2", "number"],
+    ["a+", "string"],
+    ["\\\\", "string.escape"],
+    [".[a-z]", "string"],
   ])
     assert.deepEqual(
       spans.filter(([value]) => value === text),
@@ -89,19 +81,6 @@ t nil :key
     [
       ["[", "string"],
       ["[", "punctuation.bracket"],
-    ],
-  );
-});
-
-test("regexp dots distinguish wildcards, quoted characters and bracket literals", () => {
-  const spans = highlightedSpans(String.raw`(looking-at ".\\.[.]")`);
-  assert.deepEqual(
-    spans.filter(([text]) => text === "." || text === "\\\\"),
-    [
-      [".", "character.special"],
-      ["\\\\", "string.escape"],
-      [".", "string.escape"],
-      [".", "string.regexp"],
     ],
   );
 });

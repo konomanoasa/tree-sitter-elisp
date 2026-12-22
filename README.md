@@ -22,10 +22,9 @@ npm ci
 npm test
 ```
 
-## Specifications
+## Specification
 
-- [GNU Emacs Lisp Reference Manual](https://www.gnu.org/software/emacs/manual/html_node/elisp/index.html)
-- [Emacs Lisp regular expression syntax](https://www.gnu.org/software/emacs/manual/html_node/elisp/Syntax-of-Regexps.html)
+[GNU Emacs Lisp Reference Manual](https://www.gnu.org/software/emacs/manual/html_node/elisp/index.html)
 
 ## License
 

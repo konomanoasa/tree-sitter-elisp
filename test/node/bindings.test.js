@@ -19,7 +19,7 @@ test("Node.js language parses Lisp forms and exposes node metadata", () => {
   );
 });
 
-test("Node.js packaged highlights capture a Lisp comment and a regexp quantifier", () => {
+test("Node.js packaged highlights capture a Lisp comment and a string argument", () => {
   const parser = new Parser();
   parser.setLanguage(language);
   const root = parser.parse('; hello\n(looking-at "a+")').rootNode;
@@ -27,12 +27,12 @@ test("Node.js packaged highlights capture a Lisp comment and a regexp quantifier
   assert.deepEqual(
     query
       .captures(root)
-      .filter(({ name }) => ["comment", "operator"].includes(name))
+      .filter(({ name }) => ["comment", "string"].includes(name))
       .map(({ name, node }) => [name, node.text]),
     [
       ["comment", ";"],
       ["comment", " hello"],
-      ["operator", "+"],
+      ["string", "a+"],
     ],
   );
 });

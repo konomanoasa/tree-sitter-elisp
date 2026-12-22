@@ -123,6 +123,36 @@ Strings keep escapes and semicolons inside quotes
     (comment_text)))
 
 ==================
+String arguments retain the source ranges of named and numeric escapes
+:cst
+==================
+(looking-at "\N{REVERSE SOLIDUS}\ (a\134)\x2b")
+---
+
+0:0  - 0:47   source_file
+0:0  - 0:47     list
+0:0  - 0:1        "("
+0:1  - 0:11       symbol `looking-at`
+0:12 - 0:46       string
+0:12 - 0:13         "\""
+0:13 - 0:32         escape_sequence
+0:13 - 0:15           "\\N"
+0:15 - 0:16           "{"
+0:16 - 0:31           name: character_name `REVERSE SOLIDUS`
+0:31 - 0:32           "}"
+0:32 - 0:34         escape_sequence `\\ `
+0:34 - 0:36         string_content `(a`
+0:36 - 0:40         escape_sequence
+0:36 - 0:37           "\\"
+0:37 - 0:40           digits: octal_digits `134`
+0:40 - 0:41         string_content `)`
+0:41 - 0:45         escape_sequence
+0:41 - 0:43           "\\x"
+0:43 - 0:45           digits: hex_digits `2b`
+0:45 - 0:46         "\""
+0:46 - 0:47       ")"
+
+==================
 Incomplete Unicode escape requires recovery
 :error
 ==================

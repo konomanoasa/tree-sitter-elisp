@@ -791,28 +791,37 @@ Unknown and quoted binding lists do not assert local variables
     (symbol)))
 
 ==================
-Pattern classification does not displace a binding whose name matches a regexp function
+Calls, quoted lists and local bindings share the same string structure
 ==================
-(let ((looking-at ".") (looking-at "[") (looking-at)) nil)
+(looking-at "a+\\.")
+'(looking-at "a+\\.")
+(let ((looking-at "a+\\.")) looking-at)
 ---
 
 (source_file
+  (list
+    (symbol)
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)))
+  (quote
+    value: (list
+      (symbol)
+      (string
+        (string_content)
+        (escape_sequence)
+        (string_content))))
   (let_form
     head: (symbol)
     bindings: (binding_list
       (binding
         name: (symbol)
         value: (string
-          pattern: (regexp
-            (regexp_branch
-              (regexp_wildcard)))))
-      (binding
-        name: (symbol)
-        value: (string
-          (string_content)))
-      (binding
-        name: (symbol)))
-    body: (nil)))
+          (string_content)
+          (escape_sequence)
+          (string_content))))
+    body: (symbol)))
 
 ==================
 Binding names that match form heads keep the outer binding list
@@ -962,7 +971,7 @@ A dot in a clause changes earlier roles but a dot inside its body does not
     (list (symbol) tail: (symbol))))
 
 ==================
-Condition and body roles preserve all pattern positions in a clause
+A clause keeps its condition and each body string in source order
 ==================
 (cond (string-trim x "." "[") (looking-at "." (progn)))
 ---
@@ -974,17 +983,13 @@ Condition and body roles preserve all pattern positions in a clause
       condition: (symbol)
       body: (symbol)
       body: (string
-        pattern: (regexp
-          (regexp_branch
-            (regexp_wildcard))))
+        (string_content))
       body: (string
         (string_content)))
     clause: (cond_clause
       condition: (symbol)
       body: (string
-        pattern: (regexp
-          (regexp_branch
-            (regexp_wildcard))))
+        (string_content))
       body: (progn_form
         head: (symbol)))))
 
