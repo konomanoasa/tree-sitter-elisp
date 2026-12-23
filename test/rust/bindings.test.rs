@@ -78,16 +78,15 @@ fn breaking_and_repairing_a_utf8_space_rechecks_symbol_boundaries() {
 }
 
 #[test]
-fn resuming_a_parse_keeps_both_definition_candidates() {
-  let source = "(m (defun f (a) a) (defun g (b) b))";
-  let expected = concat!(
-    "(source_file (list (symbol) ",
-    "(defun_or_list (symbol) (symbol) (list (symbol)) (symbol)) ",
-    "(defun_or_list (symbol) (symbol) (list (symbol)) (symbol))))"
+fn resuming_a_parse_preserves_nested_lists_and_the_dotted_tail() {
+  let source = format!("(m{} . t)", " (defun f (x) x)".repeat(32));
+  let expected = format!(
+    "(source_file (list (symbol){} tail: (t)))",
+    " (list (symbol) (symbol) (list (symbol)) (symbol))".repeat(32)
   );
   let mut parser = Parser::new();
   parser.set_language(&grammar::LANGUAGE.into()).unwrap();
-  let fresh = parser.parse(source, None).unwrap();
+  let fresh = parser.parse(&source, None).unwrap();
   assert_eq!(fresh.root_node().to_sexp(), expected);
   let paused = parser.parse_with_options(
     &mut |offset, _| &source.as_bytes()[offset..],
@@ -97,7 +96,7 @@ fn resuming_a_parse_keeps_both_definition_candidates() {
     ),
   );
   assert!(paused.is_none());
-  let resumed = parser.parse(source, None).unwrap();
+  let resumed = parser.parse(&source, None).unwrap();
   assert_eq!(resumed.root_node().to_sexp(), expected);
 }
 

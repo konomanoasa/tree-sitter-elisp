@@ -85,82 +85,56 @@ test("string arguments highlight only Lisp escapes within the text", () => {
   );
 });
 
-test("definition, binding and control captures apply only in confirmed positions", () => {
-  const spans = highlightedSpans(`(defun same (same &optional opt &rest rest)
-  (let (bare (local same)) (if local (while opt rest) (cond (bare)))))
-'(defun same (arg) same)
-(m (defun same (arg) same))
-(defmacro make () (progn)) (defvar setting) (defconst limit 3)`);
-  const captures = (name) =>
-    spans.filter(([text]) => text === name).map(([, capture]) => capture);
-  assert.deepEqual(captures("same"), [
-    "function",
-    "variable.parameter",
-    "string.special.symbol",
-    "string.special.symbol",
-    "string.special.symbol",
-    "string.special.symbol",
-    "string.special.symbol",
-  ]);
-  assert.deepEqual(captures("defun"), [
-    "keyword.function",
-    "string.special.symbol",
-    "string.special.symbol",
-  ]);
-  for (const name of ["opt", "rest"])
-    assert.deepEqual(captures(name), [
-      "variable.parameter",
-      "string.special.symbol",
-    ]);
-  for (const name of ["local", "bare"])
-    assert.deepEqual(captures(name), ["variable", "string.special.symbol"]);
-  for (const [name, capture] of [
-    ["if", "keyword.conditional"],
-    ["cond", "keyword.conditional"],
-    ["while", "keyword.repeat"],
-    ["make", "function.macro"],
-    ["setting", "variable"],
-    ["limit", "constant"],
-    ["&amp;optional", "keyword.modifier"],
-    ["&amp;rest", "keyword.modifier"],
-  ])
-    assert.deepEqual(captures(name), [capture], name);
-});
-
-test("an interactive descriptor highlights expressions while a short if retains neutral names", () => {
+test("list heads and elements keep their lexical captures", () => {
   const spans = highlightedSpans(
-    "(lambda () (interactive (if p x) (if p x))) (if (defun f () x))",
-  );
-  assert.deepEqual(
-    spans.filter(([name]) => ["if", "defun", "f"].includes(name)),
-    [
-      ["if", "keyword.conditional"],
-      ["if", "string.special.symbol"],
-      ["if", "string.special.symbol"],
-      ["defun", "string.special.symbol"],
-      ["f", "string.special.symbol"],
-    ],
-  );
-});
-
-test("only marker text gets a modifier capture inside parameter lists", () => {
-  const spans = highlightedSpans(
-    "(lambda (#:&rest \\&optional x #_&r\\est xs) &optional)",
+    "(defun f (x &optional y &rest xs) (let ((z x)) (if z y))) '(if p . q) (if .)",
   );
   assert.deepEqual(
     spans.filter(([, capture]) => capture !== "punctuation.bracket"),
     [
-      ["lambda", "keyword.function"],
+      ["defun", "string.special.symbol"],
+      ["f", "string.special.symbol"],
+      ["x", "string.special.symbol"],
+      ["&amp;optional", "string.special.symbol"],
+      ["y", "string.special.symbol"],
+      ["&amp;rest", "string.special.symbol"],
+      ["xs", "string.special.symbol"],
+      ["let", "string.special.symbol"],
+      ["z", "string.special.symbol"],
+      ["x", "string.special.symbol"],
+      ["if", "string.special.symbol"],
+      ["z", "string.special.symbol"],
+      ["y", "string.special.symbol"],
+      ["&#39;", "punctuation.special"],
+      ["if", "string.special.symbol"],
+      ["p", "string.special.symbol"],
+      [".", "punctuation.delimiter"],
+      ["q", "string.special.symbol"],
+      ["if", "string.special.symbol"],
+      [".", "string.special.symbol"],
+    ],
+  );
+});
+
+test("reader prefixes and symbol escapes keep their own captures in nested lists", () => {
+  const spans = highlightedSpans(
+    "(lambda (#:&rest \\&optional x #_&r\\est xs) #_&optional)",
+  );
+  assert.deepEqual(
+    spans.filter(([, capture]) => capture !== "punctuation.bracket"),
+    [
+      ["lambda", "string.special.symbol"],
       ["#:", "punctuation.special"],
-      ["&amp;rest", "variable.parameter"],
+      ["&amp;rest", "string.special.symbol"],
       ["\\&amp;", "string.escape"],
-      ["optional", "keyword.modifier"],
-      ["x", "variable.parameter"],
+      ["optional", "string.special.symbol"],
+      ["x", "string.special.symbol"],
       ["#_", "punctuation.special"],
-      ["&amp;r", "keyword.modifier"],
+      ["&amp;r", "string.special.symbol"],
       ["\\e", "string.escape"],
-      ["st", "keyword.modifier"],
-      ["xs", "variable.parameter"],
+      ["st", "string.special.symbol"],
+      ["xs", "string.special.symbol"],
+      ["#_", "punctuation.special"],
       ["&amp;optional", "string.special.symbol"],
     ],
   );
@@ -227,26 +201,6 @@ test("a reader hash and its opening bracket have separate highlights", () => {
       ["(", "punctuation.bracket"],
       [")", "punctuation.bracket"],
       ["]", "punctuation.bracket"],
-    ],
-  );
-});
-
-test("reader prefixes stay distinct from symbols and names in definitions", () => {
-  const spans = highlightedSpans("#:foo #_bar :key (defun #_fun (#:arg) nil)");
-  assert.deepEqual(
-    spans.filter(([text]) =>
-      ["#:", "#_", "foo", "bar", ":key", "fun", "arg"].includes(text),
-    ),
-    [
-      ["#:", "punctuation.special"],
-      ["foo", "string.special.symbol"],
-      ["#_", "punctuation.special"],
-      ["bar", "string.special.symbol"],
-      [":key", "keyword"],
-      ["#_", "punctuation.special"],
-      ["fun", "function"],
-      ["#:", "punctuation.special"],
-      ["arg", "variable.parameter"],
     ],
   );
 });

@@ -394,27 +394,18 @@ Unknown dispatch spelling requires recovery
 
 
 ==================
-Labels preserve expression, candidate and data contexts without resolving references
+Labels preserve list values without expanding references
 ==================
-(if c #1=(defvar v) #1#) (m #2=(defvar v) #2#) '#3=(defvar v)
+(if c #1=(defvar v) #1#) '#2=(defvar v)
 ---
 
 (source_file
-  (if_form
-    head: (symbol)
-    condition: (symbol)
-    then: (object_definition
-      label: (label)
-      value: (defvar_form
-        head: (symbol)
-        name: (symbol)))
-    else: (object_reference
-      label: (label)))
   (list
+    (symbol)
     (symbol)
     (object_definition
       label: (label)
-      value: (defvar_or_list
+      value: (list
         (symbol)
         (symbol)))
     (object_reference

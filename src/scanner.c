@@ -5,8 +5,6 @@
 #include <string.h>
 
 typedef struct {
-  uint32_t depth;
-  bool argument_template;
   bool after_extra;
 } Scanner;
 
@@ -445,10 +443,6 @@ static bool symbol_part(TSLexer *lexer, const bool *valid) {
   return true;
 }
 
-static const char *match_next(const char *name, int32_t c) {
-  return name && *name && *name == c ? name + 1 : NULL;
-}
-
 static bool
 symbol_start(TSLexer *lexer, const bool *valid, bool prefixed, bool numeric) {
   if (!numeric) lexer->mark_end(lexer);
@@ -457,8 +451,6 @@ symbol_start(TSLexer *lexer, const bool *valid, bool prefixed, bool numeric) {
   bool keyword = false;
   bool non_ascii = false;
   const char *nil = !numeric && !prefixed ? "nil" : NULL;
-  const char *optional = !numeric && valid[OPTIONAL_START] ? "&optional" : NULL;
-  const char *rest = !numeric && valid[REST_START] ? "&rest" : NULL;
   bool first = true;
   while (symbol_char(lexer)) {
     if (take(lexer, '\\')) {
@@ -477,17 +469,11 @@ symbol_start(TSLexer *lexer, const bool *valid, bool prefixed, bool numeric) {
         break;
       }
     }
-    nil = match_next(nil, lexer->lookahead);
-    optional = match_next(optional, lexer->lookahead);
-    rest = match_next(rest, lexer->lookahead);
+    nil = nil && *nil && *nil == lexer->lookahead ? nil + 1 : NULL;
     first = false;
     non_ascii |= lexer->lookahead >= 0x80;
     if (take_scalar(lexer) < 0) return false;
-    if (escaped && !nil && !optional && !rest) break;
-  }
-  if ((optional && !*optional) || (rest && !*rest)) {
-    lexer->result_symbol = optional ? OPTIONAL_START : REST_START;
-    return true;
+    if (escaped && !nil) break;
   }
   if (!escaped) {
     if (first || (!prefixed && !non_ascii)) return false;
@@ -628,173 +614,6 @@ static int radix_prefix(TSLexer *lexer, int base) {
   return 0;
 }
 
-enum ListUnit {
-  UNIT_END,
-  UNIT_NAME,
-  UNIT_ATOM,
-  UNIT_PREFIX,
-  UNIT_LIST,
-  UNIT_VECTOR,
-  UNIT_CLOSE,
-  UNIT_DOT,
-};
-
-static void skip_symbol(TSLexer *lexer) {
-  while (symbol_char(lexer)) {
-    if (take(lexer, '\\') && lexer->eof(lexer)) break;
-    advance(lexer);
-  }
-}
-
-enum Layout { LAYOUT_FORM, LAYOUT_DISPATCH, LAYOUT_SKIP_TO_END };
-
-static enum Layout skip_layout(TSLexer *lexer) {
-  for (;;) {
-    while (space_char(lexer)) advance(lexer);
-    if (take(lexer, ';')) {
-      skip_until(lexer, '\n');
-    } else if (!take(lexer, '#')) {
-      return LAYOUT_FORM;
-    } else if (take(lexer, '!')) {
-      skip_until(lexer, '\n');
-    } else if (!take(lexer, '@')) {
-      return LAYOUT_DISPATCH;
-    } else if (skip_directive(lexer) == SKIP_TO_END_MARKER)
-      return LAYOUT_SKIP_TO_END;
-  }
-}
-
-static enum ListUnit list_dispatch(TSLexer *lexer) {
-  if (take(lexer, '#')) return UNIT_NAME;
-  if (take(lexer, ':') || take(lexer, '_')) {
-    skip_symbol(lexer);
-    return UNIT_NAME;
-  }
-  if (take(lexer, '$')) return UNIT_ATOM;
-  if (take(lexer, '\'')) return UNIT_PREFIX;
-  if (take(lexer, '&')) {
-    take_digits(lexer, 10);
-    return UNIT_PREFIX;
-  }
-  if (take(lexer, '^')) {
-    take(lexer, '^');
-    return UNIT_PREFIX;
-  }
-  if (take(lexer, 's') || lexer->lookahead == '(' || lexer->lookahead == '[')
-    return UNIT_PREFIX;
-  if (take_digits(lexer, 10)) {
-    if (take(lexer, '=')) return UNIT_PREFIX;
-    if (take(lexer, '#')) return UNIT_ATOM;
-  }
-  if (!symbol_char(lexer)) return UNIT_END;
-  advance(lexer);
-  if (!take(lexer, '-')) take(lexer, '+');
-  take_digits(lexer, 36);
-  return UNIT_ATOM;
-}
-
-static enum ListUnit list_unit(TSLexer *lexer) {
-  enum Layout layout = skip_layout(lexer);
-  if (layout == LAYOUT_DISPATCH) return list_dispatch(lexer);
-  if (layout != LAYOUT_FORM || !has_character(lexer)) return UNIT_END;
-  if (take(lexer, '(')) return UNIT_LIST;
-  if (take(lexer, '[')) return UNIT_VECTOR;
-  if (take(lexer, ')') || take(lexer, ']')) return UNIT_CLOSE;
-  if (take(lexer, '\'') || take(lexer, '`')) return UNIT_PREFIX;
-  if (take(lexer, ',')) {
-    take(lexer, '@');
-    return UNIT_PREFIX;
-  }
-  if (take(lexer, '?')) {
-    if (lexer->eof(lexer)) return UNIT_END;
-    if (take(lexer, '\\')) scan_escape(lexer, true);
-    else take_scalar(lexer);
-    return UNIT_ATOM;
-  }
-  if (take(lexer, '"')) {
-    while (!lexer->eof(lexer) && lexer->lookahead != '"') {
-      if (take(lexer, '\\')) scan_escape(lexer, false);
-      else take_scalar(lexer);
-    }
-    return take(lexer, '"') ? UNIT_ATOM : UNIT_END;
-  }
-  if (number_ahead(lexer)) {
-    bool symbol = true;
-    enum Token kind = number_kind(lexer, &symbol);
-    if (kind == CLOSING_DOT) return UNIT_NAME;
-    if (kind != TOKEN_COUNT) return UNIT_ATOM;
-    if (!symbol) return UNIT_DOT;
-  }
-  skip_symbol(lexer);
-  return UNIT_NAME;
-}
-
-static bool skip_value(TSLexer *lexer, enum ListUnit unit) {
-  while (unit == UNIT_PREFIX) unit = list_unit(lexer);
-  if (unit == UNIT_NAME || unit == UNIT_ATOM) return true;
-  if (unit != UNIT_LIST && unit != UNIT_VECTOR) return false;
-  unsigned depth = 1;
-  do {
-    unit = list_unit(lexer);
-    if (unit == UNIT_END) return false;
-    if (unit == UNIT_LIST || unit == UNIT_VECTOR) depth++;
-    if (unit == UNIT_CLOSE) depth--;
-  } while (depth);
-  return true;
-}
-
-static bool proper_tail(TSLexer *lexer, bool require_value) {
-  for (;;) {
-    enum ListUnit unit = list_unit(lexer);
-    if (unit == UNIT_CLOSE) return !require_value;
-    if (!skip_value(lexer, unit)) return false;
-    require_value = false;
-  }
-}
-
-static bool clauses_ahead(TSLexer *lexer) {
-  enum ListUnit next;
-  do {
-    if (!proper_tail(lexer, true)) return false;
-    next = list_unit(lexer);
-  } while (next == UNIT_LIST);
-  return next == UNIT_CLOSE;
-}
-
-static bool bindings_ahead(TSLexer *lexer) {
-  for (;;) {
-    enum ListUnit item = list_unit(lexer);
-    if (item == UNIT_CLOSE) return proper_tail(lexer, false);
-    if (item == UNIT_NAME) continue;
-    if (item != UNIT_LIST || list_unit(lexer) != UNIT_NAME) return false;
-    enum ListUnit value = list_unit(lexer);
-    if (value == UNIT_CLOSE) continue;
-    if (!skip_value(lexer, value) || list_unit(lexer) != UNIT_CLOSE)
-      return false;
-  }
-}
-
-static enum Token subtable_open(TSLexer *lexer) {
-  enum Layout layout = skip_layout(lexer);
-  if (layout == LAYOUT_SKIP_TO_END) return SUBTABLE_OTHER;
-  bool prefixed = layout == LAYOUT_DISPATCH;
-  int radix = prefixed ? radix_prefix(lexer, dispatch_number(lexer)) : 10;
-  bool negative = take(lexer, '-');
-  if (!negative) take(lexer, '+');
-  if (digit_value(lexer->lookahead) >= radix) return SUBTABLE_OTHER;
-  int depth = 0;
-  do {
-    if (depth <= 3) depth = depth * radix + digit_value(lexer->lookahead);
-    advance(lexer);
-  } while (digit_value(lexer->lookahead) < radix);
-  if (!prefixed) {
-    take(lexer, '.');
-    if (symbol_char(lexer)) return SUBTABLE_OTHER;
-  }
-  if (negative || depth < 1 || depth > 3) return TOKEN_COUNT;
-  return (enum Token)((int)SUBTABLE_1 + depth - 1);
-}
-
 static bool dispatch(TSLexer *lexer, const bool *valid) {
   if (valid[COMMENT_MARKER] && take(lexer, '!')) return comment_marker(lexer);
   if (take(lexer, '@')) {
@@ -814,16 +633,10 @@ static bool dispatch(TSLexer *lexer, const bool *valid) {
     return valid[RECORD_MARKER] && lexer->lookahead == '(';
   }
   if (take(lexer, '^')) {
-    if (lexer->lookahead == '[') {
-      lexer->result_symbol = CHAR_TABLE_MARKER;
-      return valid[CHAR_TABLE_MARKER];
-    }
-    if (!valid[SUBTABLE_OTHER] || !take(lexer, '^')) return false;
-    lexer->mark_end(lexer);
-    if (!take(lexer, '[')) return false;
-    enum Token kind = subtable_open(lexer);
-    lexer->result_symbol = (TSSymbol)kind;
-    return read_boundary(lexer, kind != TOKEN_COUNT);
+    enum Token marker =
+      take(lexer, '^') ? SUB_CHAR_TABLE_MARKER : CHAR_TABLE_MARKER;
+    lexer->result_symbol = (TSSymbol)marker;
+    return valid[marker] && lexer->lookahead == '[';
   }
   if (lexer->lookahead == ':' || lexer->lookahead == '_') {
     enum Token prefix =
@@ -857,71 +670,6 @@ static bool dispatch(TSLexer *lexer, const bool *valid) {
   return take_digits(lexer, radix) && digit_value(lexer->lookahead) == 36;
 }
 
-static bool
-template_marker(Scanner *scanner, TSLexer *lexer, const bool *valid) {
-  if (valid[END_BACKQUOTE] && valid[END_UNQUOTE]) return false;
-  if (valid[END_BACKQUOTE] && scanner->depth) {
-    if (!--scanner->depth) scanner->argument_template = false;
-    lexer->result_symbol = END_BACKQUOTE;
-    return true;
-  }
-  if (valid[END_UNQUOTE] || valid[END_ARGUMENT_UNQUOTE]) {
-    if (!scanner->depth)
-      scanner->argument_template = valid[END_ARGUMENT_UNQUOTE];
-    ++scanner->depth;
-    lexer->result_symbol =
-      valid[END_ARGUMENT_UNQUOTE] ? END_ARGUMENT_UNQUOTE : END_UNQUOTE;
-    return true;
-  }
-  if (valid[OPEN_BACKQUOTE] || valid[ARGUMENT_BACKQUOTE]) {
-    scanner->argument_template = valid[ARGUMENT_BACKQUOTE];
-    ++scanner->depth;
-    lexer->result_symbol =
-      valid[ARGUMENT_BACKQUOTE] ? ARGUMENT_BACKQUOTE : OPEN_BACKQUOTE;
-    return true;
-  }
-  if (valid[NESTED_BACKQUOTE] && scanner->depth && take(lexer, '`')) {
-    ++scanner->depth;
-    lexer->result_symbol = NESTED_BACKQUOTE;
-    return true;
-  }
-  if (scanner->depth && valid[OPEN_UNQUOTE] && take(lexer, ',')) {
-    bool splice = take(lexer, '@');
-    if (--scanner->depth) {
-      lexer->result_symbol = splice ? NESTED_SPLICE : NESTED_UNQUOTE;
-    } else if (scanner->argument_template) {
-      scanner->argument_template = false;
-      lexer->result_symbol = splice ? ARGUMENT_SPLICE : ARGUMENT_UNQUOTE;
-    } else {
-      lexer->result_symbol = splice ? OPEN_SPLICE : OPEN_UNQUOTE;
-    }
-    return true;
-  }
-  return false;
-}
-
-static bool list_boundary(TSLexer *lexer, const bool *valid) {
-  if (valid[RESOLVE_LIST] && valid[AFTER_LIST]) return false;
-  if (valid[RESOLVE_LIST] || valid[AFTER_LIST]) {
-    lexer->result_symbol = valid[RESOLVE_LIST] ? RESOLVE_LIST : AFTER_LIST;
-    return true;
-  }
-  if (lexer->lookahead != '(') return false;
-  if (valid[BEFORE_LIST]) {
-    lexer->result_symbol = BEFORE_LIST;
-    return true;
-  }
-  if (!valid[CLAUSES_AHEAD] && !valid[BINDINGS_AHEAD]) return false;
-  lexer->mark_end(lexer);
-  advance(lexer);
-  bool ahead =
-    valid[CLAUSES_AHEAD] ? clauses_ahead(lexer) : bindings_ahead(lexer);
-  lexer->result_symbol = !ahead ? MISMATCH_AHEAD
-    : valid[CLAUSES_AHEAD]      ? CLAUSES_AHEAD
-                                : BINDINGS_AHEAD;
-  return read_boundary(lexer, true);
-}
-
 bool tree_sitter_elisp_external_scanner_scan(
   void *payload,
   TSLexer *lexer,
@@ -934,8 +682,6 @@ bool tree_sitter_elisp_external_scanner_scan(
     lexer->result_symbol = EXTRA_BOUNDARY;
     return true;
   }
-  if (list_boundary(lexer, valid) || template_marker(scanner, lexer, valid))
-    return true;
   if (lexer->lookahead < 0) return false;
   if (!valid[CHARACTER_START]) {
     if (valid[SKIP_EOF]) return skip_part(scanner, lexer, valid);
@@ -980,9 +726,7 @@ bool tree_sitter_elisp_external_scanner_scan(
   if (
     !valid[ESCAPED_SYMBOL_START] &&
     !valid[ESCAPED_KEYWORD_START] &&
-    !valid[ESCAPED_NIL_START] &&
-    !valid[OPTIONAL_START] &&
-    !valid[REST_START]
+    !valid[ESCAPED_NIL_START]
   )
     return false;
   return read_boundary(lexer, symbol_start(lexer, valid, false, false));
@@ -998,11 +742,9 @@ void tree_sitter_elisp_external_scanner_destroy(void *payload) {
 unsigned
 tree_sitter_elisp_external_scanner_serialize(void *payload, char *buffer) {
   const Scanner *scanner = payload;
-  if (!scanner || (!scanner->depth && !scanner->after_extra)) return 0;
-  buffer[0] = scanner->after_extra;
-  buffer[1] = scanner->argument_template;
-  memcpy(buffer + 2, &scanner->depth, sizeof(scanner->depth));
-  return 2 + sizeof(scanner->depth);
+  if (!scanner || !scanner->after_extra) return 0;
+  buffer[0] = 1;
+  return 1;
 }
 void tree_sitter_elisp_external_scanner_deserialize(
   void *payload,
@@ -1011,9 +753,5 @@ void tree_sitter_elisp_external_scanner_deserialize(
 ) {
   if (!payload) return;
   Scanner *scanner = payload;
-  *scanner = (Scanner){0};
-  if (!length) return;
-  scanner->after_extra = buffer[0];
-  scanner->argument_template = buffer[1];
-  memcpy(&scanner->depth, buffer + 2, sizeof(scanner->depth));
+  scanner->after_extra = length && buffer[0];
 }

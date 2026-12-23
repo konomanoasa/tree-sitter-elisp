@@ -56,55 +56,36 @@ Quotation preserves spelling and UTF-8 byte ranges
 0:15 - 0:16       ")"
 
 ==================
-A definition owns its name, parameters and body without losing delimiters
+Lists own their delimiters and elements regardless of the head symbol
 :cst
 ==================
-(defun f (x) x)
+(defun f (x) (if x 1 2))
 ---
 
-0:0  - 0:15   source_file
-0:0  - 0:15     defun_form
+0:0  - 0:24   source_file
+0:0  - 0:24     list
 0:0  - 0:1        "("
-0:1  - 0:6        head: symbol `defun`
-0:7  - 0:8        name: symbol `f`
-0:9  - 0:12       parameters: parameter_list
+0:1  - 0:6        symbol `defun`
+0:7  - 0:8        symbol `f`
+0:9  - 0:12       list
 0:9  - 0:10         "("
-0:10 - 0:11         parameter: symbol `x`
+0:10 - 0:11         symbol `x`
 0:11 - 0:12         ")"
-0:13 - 0:14       body: symbol `x`
-0:14 - 0:15       ")"
+0:13 - 0:23       list
+0:13 - 0:14         "("
+0:14 - 0:16         symbol `if`
+0:17 - 0:18         symbol `x`
+0:19 - 0:20         integer
+0:19 - 0:20           number_digits `1`
+0:21 - 0:22         integer
+0:21 - 0:22           number_digits `2`
+0:22 - 0:23         ")"
+0:23 - 0:24       ")"
 
 ==================
-Comments and empty parameter forms preserve the positions of nested definitions
+Short lists and dotted lists have no arity requirements
 ==================
-(defun ;a
- f ;b
- nil (defun g () 0) x)
----
-
-(source_file
-  (defun_form
-    head: (symbol)
-    (comment
-      (comment_marker)
-      (comment_text))
-    name: (symbol)
-    (comment
-      (comment_marker)
-      (comment_text))
-    parameters: (nil)
-    body: (defun_form
-      head: (symbol)
-      name: (symbol)
-      parameters: (parameter_list)
-      body: (integer
-        (number_digits)))
-    body: (symbol)))
-
-==================
-Partial, dotted and similarly named lists remain readable
-==================
-(defun) (defun f) (defun f x) (defun . f) (defun-extra f (x) x)
+(if) (defun f x) (if x . y) (cond ()) (let ((a b c)) . nil)
 ---
 
 (source_file
@@ -112,191 +93,60 @@ Partial, dotted and similarly named lists remain readable
     (symbol))
   (list
     (symbol)
-    (symbol))
-  (list
-    (symbol)
     (symbol)
     (symbol))
   (list
+    (symbol)
     (symbol)
     tail: (symbol))
   (list
     (symbol)
+    (list))
+  (list
     (symbol)
     (list
-      (symbol))
-    (symbol)))
+      (list
+        (symbol)
+        (symbol)
+        (symbol)))
+    tail: (nil)))
 
 ==================
-Quoted definitions retain ordinary list structure
+List structure is independent of quotation and position
 ==================
-'(defun f (x) x) (quote (defun f (x) x))
+(if p x) '(if p x) (m (if p x)) [(if p x)] ((if p x) y)
 ---
 
 (source_file
+  (list
+    (symbol)
+    (symbol)
+    (symbol))
   (quote
     value: (list
       (symbol)
       (symbol)
-      (list
-        (symbol))
       (symbol)))
   (list
     (symbol)
     (list
       (symbol)
       (symbol)
-      (list
-        (symbol))
-      (symbol))))
-
-==================
-An unknown argument retains the possible form without asserting definitions
-==================
-(m (defun f (x) (defun g () x))) [(defun f () x)]
----
-
-(source_file
-  (list
-    (symbol)
-    (defun_or_list
-      (symbol)
-      (symbol)
-      (list
-        (symbol))
-      (defun_or_list
-        (symbol)
-        (symbol)
-        (list)
-        (symbol))))
+      (symbol)))
   (vector
     (list
       (symbol)
       (symbol)
-      (list)
-      (symbol))))
-
-==================
-An incomplete form keeps argument candidates without classifying dotted tails
-==================
-(if (defun f () x)) (progn #1=(if p x) . (if p x))
----
-
-(source_file
-  (list
-    (symbol)
-    (defun_or_list
-      (symbol)
-      (symbol)
-      (list)
       (symbol)))
   (list
-    (symbol)
-    (object_definition
-      label: (label)
-      value: (if_or_list
-        (symbol)
-        (symbol)
-        (symbol)))
-    tail: (list
+    (list
       (symbol)
       (symbol)
-      (symbol))))
-
-==================
-A candidate binding retains a definition candidate inside a short if
-==================
-(m (let ((x (if (defun f () x)))) x))
----
-
-(source_file
-  (list
-    (symbol)
-    (let_or_list
-      (symbol)
-      (list
-        (list
-          (symbol)
-          (list
-            (symbol)
-            (defun_or_list
-              (symbol)
-              (symbol)
-              (list)
-              (symbol)))))
-      (symbol))))
-
-==================
-Function arguments, documentation and declaration positions are distinct
-==================
-(defun f (a &optional b c &rest tail) "doc" (declare (pure t)) (interactive) a)
-(defsubst g nil "only")
----
-
-(source_file
-  (defun_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (parameter_list
-      parameter: (symbol)
-      marker: (symbol)
-      optional_parameter: (symbol)
-      optional_parameter: (symbol)
-      marker: (symbol)
-      rest_parameter: (symbol))
-    documentation: (string
-      (string_content))
-    declaration: (list
-      (symbol)
-      (list
-        (symbol)
-        (t)))
-    interactive: (list
       (symbol))
-    body: (symbol))
-  (defsubst_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (nil)
-    body: (string
-      (string_content))))
+    (symbol)))
 
 ==================
-Only the first argument of an interactive declaration is an expression
-==================
-(defun f () (declare (if p a)) (interactive (if p a) (if p a)) (interactive (if p a)))
----
-
-(source_file
-  (defun_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (parameter_list)
-    declaration: (list
-      (symbol)
-      (list
-        (symbol)
-        (symbol)
-        (symbol)))
-    interactive: (list
-      (symbol)
-      (if_form
-        head: (symbol)
-        condition: (symbol)
-        then: (symbol))
-      (list
-        (symbol)
-        (symbol)
-        (symbol)))
-    body: (list
-      (symbol)
-      (list
-        (symbol)
-        (symbol)
-        (symbol)))))
-
-==================
-An incomplete if keeps a definition candidate and its nested interactive data
+Nested lists keep every element even inside a short outer list
 ==================
 (if (defun f () (interactive (if (let ((a (if x a))))))))
 ---
@@ -304,7 +154,7 @@ An incomplete if keeps a definition candidate and its nested interactive data
 (source_file
   (list
     (symbol)
-    (defun_or_list
+    (list
       (symbol)
       (symbol)
       (list)
@@ -317,481 +167,65 @@ An incomplete if keeps a definition candidate and its nested interactive data
             (list
               (list
                 (symbol)
-                (list (symbol) (symbol) (symbol))))))))))
+                (list
+                  (symbol)
+                  (symbol)
+                  (symbol))))))))))
 
 ==================
-An interactive descriptor that only resembles let keeps its header role
+Numbers and names in lists follow the same atom boundaries as at top level
 ==================
-(defun f () (interactive (let x)) y)
-(lambda () (interactive ((let* 1) z)) y)
+(defun 1e3 (&optional .5 &rest -1.) nil\ x)
 ---
 
 (source_file
-  (defun_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (parameter_list)
-    interactive: (list
+  (list
+    (symbol)
+    (float
+      (number_digits)
+      (number_digits))
+    (list
       (symbol)
-      (list
-        (symbol)
-        (symbol)))
-    body: (symbol))
-  (lambda_form
-    head: (symbol)
-    parameters: (parameter_list)
-    interactive: (list
+      (float
+        (number_digits))
       (symbol)
-      (list
-        (list
-          (symbol)
-          (integer
-            (number_digits)))
-        (symbol)))
-    body: (symbol)))
+      (integer
+        (number_digits)))
+    (symbol
+      part: (symbol_text)
+      part: (symbol_escape)
+      part: (symbol_text))))
 
 ==================
-Quoted parameter markers preserve prefixes, escapes and the roles that follow
+Escaped symbols in nested lists keep their prefixes, parts and source ranges
 :cst
 ==================
 (lambda (\&optional x #_&r\est xs) x)
 ---
 
 0:0  - 0:37   source_file
-0:0  - 0:37     lambda_form
+0:0  - 0:37     list
 0:0  - 0:1        "("
-0:1  - 0:7        head: symbol `lambda`
-0:8  - 0:34       parameters: parameter_list
+0:1  - 0:7        symbol `lambda`
+0:8  - 0:34       list
 0:8  - 0:9          "("
-0:9  - 0:19         marker: symbol
+0:9  - 0:19         symbol
 0:9  - 0:11           part: symbol_escape `\\&`
 0:11 - 0:19           part: symbol_text `optional`
-0:20 - 0:21         optional_parameter: symbol `x`
-0:22 - 0:30         marker: literal_symbol
+0:20 - 0:21         symbol `x`
+0:22 - 0:30         literal_symbol
 0:22 - 0:24           "#_"
 0:24 - 0:30           name: symbol_name
 0:24 - 0:26             part: symbol_text `&r`
 0:26 - 0:28             part: symbol_escape `\\e`
 0:28 - 0:30             part: symbol_text `st`
-0:31 - 0:33         rest_parameter: symbol `xs`
+0:31 - 0:33         symbol `xs`
 0:33 - 0:34         ")"
-0:35 - 0:36       body: symbol `x`
+0:35 - 0:36       symbol `x`
 0:36 - 0:37       ")"
 
 ==================
-Only complete interned marker names change parameter roles
-==================
-(defun f (#:&optional \&restx #_&optional x &re\st xs) x)
----
-
-(source_file
-  (defun_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (parameter_list
-      parameter: (uninterned_symbol
-        name: (symbol_name))
-      parameter: (symbol
-        part: (symbol_escape)
-        part: (symbol_text))
-      marker: (literal_symbol
-        name: (symbol_name))
-      optional_parameter: (symbol)
-      marker: (symbol
-        part: (symbol_text)
-        part: (symbol_escape)
-        part: (symbol_text))
-      rest_parameter: (symbol))
-    body: (symbol)))
-
-==================
-Escaped markers affect candidate syntax without assigning parameter roles
-==================
-(m (lambda (&opt\ional x) x) (lambda (#_&rest x y) x))
----
-
-(source_file
-  (list
-    (symbol)
-    (lambda_or_list
-      (symbol)
-      (list
-        (symbol
-          part: (symbol_text)
-          part: (symbol_escape)
-          part: (symbol_text))
-        (symbol))
-      (symbol))
-    (list
-      (symbol)
-      (list
-        (literal_symbol
-          name: (symbol_name))
-        (symbol)
-        (symbol))
-      (symbol))))
-
-==================
-Macro bodies and lambda expressions keep their own header positions
-==================
-(defmacro m (&rest xs) (declare (indent 1)) (interactive))
-#'(lambda (x) (interactive) x) (function (lambda () t)) #'f
----
-
-(source_file
-  (defmacro_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (parameter_list
-      marker: (symbol)
-      rest_parameter: (symbol))
-    declaration: (list
-      (symbol)
-      (list
-        (symbol)
-        (integer
-          (number_digits))))
-    body: (list
-      (symbol)))
-  (function_quote
-    value: (lambda_form
-      head: (symbol)
-      parameters: (parameter_list
-        parameter: (symbol))
-      interactive: (list
-        (symbol))
-      body: (symbol)))
-  (function_form
-    head: (symbol)
-    value: (lambda_form
-      head: (symbol)
-      parameters: (parameter_list)
-      body: (t)))
-  (function_quote
-    value: (symbol)))
-
-==================
-Variable definitions retain omitted and explicit initializers and option pairs
-==================
-(defvar x) (defvar y nil) (defconst z t "doc")
-(defcustom size 2 "size" :type 'integer :group 'tools)
----
-
-(source_file
-  (defvar_form
-    head: (symbol)
-    name: (symbol))
-  (defvar_form
-    head: (symbol)
-    name: (symbol)
-    value: (nil))
-  (defconst_form
-    head: (symbol)
-    name: (symbol)
-    value: (t)
-    documentation: (string
-      (string_content)))
-  (defcustom_form
-    head: (symbol)
-    name: (symbol)
-    value: (integer
-      (number_digits))
-    documentation: (string
-      (string_content))
-    option: (keyword)
-    option_value: (quote
-      value: (symbol))
-    option: (keyword)
-    option_value: (quote
-      value: (symbol))))
-
-==================
-Lists in variable documentation slots keep candidates without losing the definition
-==================
-(defvar x nil (progn (if a b) (if c d)))
-(defconst y t (defun f () x))
-(m (defcustom z nil (if a b) :type (progn)))
----
-
-(source_file
-  (defvar_form
-    head: (symbol)
-    name: (symbol)
-    value: (nil)
-    documentation: (progn_or_list
-      (symbol)
-      (if_or_list (symbol) (symbol) (symbol))
-      (if_or_list (symbol) (symbol) (symbol))))
-  (defconst_form
-    head: (symbol)
-    name: (symbol)
-    value: (t)
-    documentation: (defun_or_list (symbol) (symbol) (list) (symbol)))
-  (list
-    (symbol)
-    (defcustom_or_list
-      (symbol)
-      (symbol)
-      (nil)
-      (if_or_list (symbol) (symbol) (symbol))
-      (keyword)
-      (progn_or_list (symbol)))))
-
-==================
-Malformed argument lists and unmatched options are readable data
-==================
-(defun f (&rest a b) x) (defcustom x 1 "doc" :type)
-(defun f (a &optional b &optional c) x) (defun f (&rest &optional) x)
-(m (lambda (&rest &rest) x))
----
-
-(source_file
-  (list
-    (symbol)
-    (symbol)
-    (list
-      (symbol)
-      (symbol)
-      (symbol))
-    (symbol))
-  (list
-    (symbol)
-    (symbol)
-    (integer
-      (number_digits))
-    (string
-      (string_content))
-    (keyword))
-  (list
-    (symbol)
-    (symbol)
-    (list
-      (symbol)
-      (symbol)
-      (symbol)
-      (symbol)
-      (symbol))
-    (symbol))
-  (list
-    (symbol)
-    (symbol)
-    (list
-      (symbol)
-      (symbol))
-    (symbol))
-  (list
-    (symbol)
-    (list
-      (symbol)
-      (list
-        (symbol)
-        (symbol))
-      (symbol))))
-
-==================
-Numbers, characters and longer symbols in name and nil positions keep whole atoms in data
-==================
-(defun f (a &rest 1e3) x) (let ((.5 1) -1.) x) (defun f nil\ x) (m (lambda (+1) x))
-(let (?\() x)
----
-
-(source_file
-  (list
-    (symbol)
-    (symbol)
-    (list
-      (symbol)
-      (symbol)
-      (float
-        (number_digits)
-        (number_digits)))
-    (symbol))
-  (list
-    (symbol)
-    (list
-      (list
-        (float
-          (number_digits))
-        (integer
-          (number_digits)))
-      (integer
-        (number_digits)))
-    (symbol))
-  (list
-    (symbol)
-    (symbol)
-    (symbol
-      (symbol_text)
-      (symbol_escape)
-      (symbol_text)))
-  (list
-    (symbol)
-    (list
-      (symbol)
-      (list
-        (integer
-          (number_digits)))
-      (symbol)))
-  (list
-    (symbol)
-    (list
-      (character
-        (escape_sequence)))
-    (symbol)))
-
-==================
-A template right after a form head falls back with the list
-==================
-(progn `a . b) (if `a) `(m ,(while `a . b))
----
-
-(source_file
-  (list
-    (symbol)
-    (backquote
-      value: (symbol))
-    tail: (symbol))
-  (list
-    (symbol)
-    (backquote
-      value: (symbol)))
-  (backquote
-    value: (list
-      (symbol)
-      (unquote
-        value: (list
-          (symbol)
-          (backquote
-            value: (symbol))
-          tail: (symbol))))))
-
-==================
-Direct lambda calls and unresolved argument positions have different roles
-==================
-((lambda (x) x) 1) (m ((lambda (x) x) 1) ((if p q))) (looking-at (defvar x))
----
-
-(source_file
-  (list
-    (lambda_form
-      head: (symbol)
-      parameters: (parameter_list
-        parameter: (symbol))
-      body: (symbol))
-    (integer
-      (number_digits)))
-  (list
-    (symbol)
-    (list
-      (lambda_or_list
-        (symbol)
-        (list
-          (symbol))
-        (symbol))
-      (integer
-        (number_digits)))
-    (list
-      (if_or_list
-        (symbol)
-        (symbol)
-        (symbol))))
-  (list
-    (symbol)
-    (defvar_or_list
-      (symbol)
-      (symbol))))
-
-==================
-An ordinary call head keeps nested candidates and leaves the outer form intact
-==================
-(progn ((progn (if p x) (while q)) y)) '((if p x) y)
----
-
-(source_file
-  (progn_form
-    head: (symbol)
-    body: (list
-      (progn_or_list
-        (symbol)
-        (if_or_list (symbol) (symbol) (symbol))
-        (while_or_list (symbol) (symbol)))
-      (symbol)))
-  (quote
-    value: (list
-      (list (symbol) (symbol) (symbol))
-      (symbol))))
-
-==================
-Bare and parenthesized bindings preserve omitted values and shadowed names
-==================
-(let (x (y) (defun nil)) (let* ((x (lambda () y)) (z x)) z) x)
-(let nil)
----
-
-(source_file
-  (let_form
-    head: (symbol)
-    bindings: (binding_list
-      name: (symbol)
-      (binding
-        name: (symbol))
-      (binding
-        name: (symbol)
-        value: (nil)))
-    body: (let_star_form
-      head: (symbol)
-      bindings: (binding_list
-        (binding
-          name: (symbol)
-          value: (lambda_form
-            head: (symbol)
-            parameters: (parameter_list)
-            body: (symbol)))
-        (binding
-          name: (symbol)
-          value: (symbol)))
-      body: (symbol))
-    body: (symbol))
-  (let_form
-    head: (symbol)
-    bindings: (nil)))
-
-==================
-Unknown and quoted binding lists do not assert local variables
-==================
-(m (let ((x 1)) x)) '(let* ((y nil)) y) (let ((x a b)) x)
----
-
-(source_file
-  (list
-    (symbol)
-    (let_or_list
-      (symbol)
-      (list
-        (list
-          (symbol)
-          (integer
-            (number_digits))))
-      (symbol)))
-  (quote
-    value: (list
-      (symbol)
-      (list
-        (list
-          (symbol)
-          (nil)))
-      (symbol)))
-  (list
-    (symbol)
-    (list
-      (list
-        (symbol)
-        (symbol)
-        (symbol)))
-    (symbol)))
-
-==================
-Calls, quoted lists and local bindings share the same string structure
+Strings in ordinary, quoted and nested lists share the same structure
 ==================
 (looking-at "a+\\.")
 '(looking-at "a+\\.")
@@ -812,225 +246,13 @@ Calls, quoted lists and local bindings share the same string structure
         (string_content)
         (escape_sequence)
         (string_content))))
-  (let_form
-    head: (symbol)
-    bindings: (binding_list
-      (binding
-        name: (symbol)
-        value: (string
+  (list
+    (symbol)
+    (list
+      (list
+        (symbol)
+        (string
           (string_content)
           (escape_sequence)
           (string_content))))
-    body: (symbol)))
-
-==================
-Binding names that match form heads keep the outer binding list
-==================
-(let (let (x 1) (cond (if)) (cond (if)) (cond (if))) x)
-(m (let* ((cond (if)) (cond (if))) x))
----
-
-(source_file
-  (let_form
-    head: (symbol)
-    bindings: (binding_list
-      name: (symbol)
-      (binding name: (symbol) value: (integer (number_digits)))
-      (binding name: (symbol) value: (list (symbol)))
-      (binding name: (symbol) value: (list (symbol)))
-      (binding name: (symbol) value: (list (symbol))))
-    body: (symbol))
-  (list
-    (symbol)
-    (let_star_or_list
-      (symbol)
-      (list
-        (list (symbol) (list (symbol)))
-        (list (symbol) (list (symbol))))
-      (symbol))))
-
-==================
-Branches and loops keep each expression in order and omit absent alternatives
-==================
-(if p a b c) (while (if p q) (progn a b)) (progn) (if)
----
-
-(source_file
-  (if_form
-    head: (symbol)
-    condition: (symbol)
-    then: (symbol)
-    else: (symbol)
-    else: (symbol))
-  (while_form
-    head: (symbol)
-    condition: (if_form
-      head: (symbol)
-      condition: (symbol)
-      then: (symbol))
-    body: (progn_form
-      head: (symbol)
-      body: (symbol)
-      body: (symbol)))
-  (progn_form
-    head: (symbol))
-  (list
-    (symbol)))
-
-==================
-Each cond clause owns its condition even when several clauses match form syntax
-==================
-(cond (p) (defun f (x) x) (if p q) ((if p q) a b))
----
-
-(source_file
-  (cond_form
-    head: (symbol)
-    clause: (cond_clause
-      condition: (symbol))
-    clause: (cond_clause
-      condition: (symbol)
-      body: (symbol)
-      body: (list
-        (symbol))
-      body: (symbol))
-    clause: (cond_clause
-      condition: (symbol)
-      body: (symbol)
-      body: (symbol))
-    clause: (cond_clause
-      condition: (if_form
-        head: (symbol)
-        condition: (symbol)
-        then: (symbol))
-      body: (symbol)
-      body: (symbol))))
-
-==================
-A clause headed by cond keeps its short body lists in the outer cond
-==================
-(cond (cond (if) (if) (if)))
-(m (cond (cond (if) (if))))
----
-
-(source_file
-  (cond_form
-    head: (symbol)
-    clause: (cond_clause
-      condition: (symbol)
-      body: (list (symbol))
-      body: (list (symbol))
-      body: (list (symbol))))
-  (list
-    (symbol)
-    (cond_or_list
-      (symbol)
-      (list (symbol) (list (symbol)) (list (symbol))))))
-
-==================
-An empty clause or dotted tail restores candidates in ordinary arguments
-==================
-(cond (if p a) () (progn)) (cond (if p a) . z) (let ((x 1)) (if a b) . z)
----
-
-(source_file
-  (list
-    (symbol)
-    (if_or_list (symbol) (symbol) (symbol))
-    (list)
-    (progn_or_list (symbol)))
-  (list
-    (symbol)
-    (if_or_list (symbol) (symbol) (symbol))
-    tail: (symbol))
-  (list
-    (symbol)
-    (list (list (symbol) (integer (number_digits))))
-    (if_or_list (symbol) (symbol) (symbol))
-    tail: (symbol)))
-
-==================
-A dot in a clause changes earlier roles but a dot inside its body does not
-==================
-(cond (let (if x y)) (p (a . b)))
-(cond (let (if x y)) (p . q))
----
-
-(source_file
-  (cond_form
-    head: (symbol)
-    clause: (cond_clause
-      condition: (symbol)
-      body: (if_form head: (symbol) condition: (symbol) then: (symbol)))
-    clause: (cond_clause
-      condition: (symbol)
-      body: (list (symbol) tail: (symbol))))
-  (list
-    (symbol)
-    (let_or_list (symbol) (list (symbol) (symbol) (symbol)))
-    (list (symbol) tail: (symbol))))
-
-==================
-A clause keeps its condition and each body string in source order
-==================
-(cond (string-trim x "." "[") (looking-at "." (progn)))
----
-
-(source_file
-  (cond_form
-    head: (symbol)
-    clause: (cond_clause
-      condition: (symbol)
-      body: (symbol)
-      body: (string
-        (string_content))
-      body: (string
-        (string_content)))
-    clause: (cond_clause
-      condition: (symbol)
-      body: (string
-        (string_content))
-      body: (progn_form
-        head: (symbol)))))
-
-==================
-A short or dotted argument list keeps candidates in its nested arguments
-==================
-(m (if (while)) (if x y . z) (while p . q) (progn (if x y) . t))
----
-
-(source_file
-  (list
-    (symbol)
-    (list (symbol) (list (symbol)))
-    (list (symbol) (symbol) (symbol) tail: (symbol))
-    (list (symbol) (symbol) tail: (symbol))
-    (list
-      (symbol)
-      (if_or_list (symbol) (symbol) (symbol))
-      tail: (t))))
-
-==================
-A candidate branch retains nested alternatives without assuming evaluation
-==================
-(m (if x (progn y) (while p q))) (cond ()) (while)
----
-
-(source_file
-  (list
-    (symbol)
-    (if_or_list
-      (symbol)
-      (symbol)
-      (progn_or_list
-        (symbol)
-        (symbol))
-      (while_or_list
-        (symbol)
-        (symbol)
-        (symbol))))
-  (list
-    (symbol)
-    (list))
-  (list
     (symbol)))

@@ -44,7 +44,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "changing a condition into a sequence updates field roles after incomplete edits",
+    name: "editing a list head and shortening the list preserves its structure after repair",
     initial: "(if p a b)",
     edits: [
       { startIndex: 1, remove: "if", insert: "progn" },
@@ -55,7 +55,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "completing and shortening an if reclassifies a definition and its interactive descriptor",
+    name: "adding and removing an outer element preserves deeply nested lists",
     initial: "(if (defun f () (interactive (if (let ((a (if x a))))))))",
     edits: [
       { startIndex: 56, remove: "", insert: " y" },
@@ -63,7 +63,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "repairing a defun head restores the dotted list around nested progn candidates",
+    name: "repairing a misplaced dot restores nested dotted tails",
     initial:
       '(defun f (x) (cond (cond (progn (progn (let ((a (defun f () "d" (progn (let ((a (let ((a (let ((cond (if x a))))))))) . t) . n)))) b . c) . n) . n))) . y)',
     edits: [
@@ -72,7 +72,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "moving a candidate between a call head, a direct lambda and quoted data",
+    name: "quoting a list while replacing its first nested list preserves both delimiters",
     initial: "((if p x) y)",
     edits: [
       { startIndex: 2, remove: "if p", insert: "lambda (p)" },
@@ -82,33 +82,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "removing and restoring an initializer switches a definition between documentation and value",
-    initial: "(defvar x nil (defun f () x))",
-    edits: [
-      { startIndex: 10, remove: "nil ", insert: "" },
-      { startIndex: 10, remove: "", insert: "nil " },
-    ],
-  },
-  {
-    name: "moving the interactive descriptor into the mode list or out of the header removes expression roles",
-    initial: "(defun f () (interactive (if p a) mode))",
-    edits: [
-      { startIndex: 25, remove: "", insert: "nil " },
-      { startIndex: 25, remove: "nil ", insert: "" },
-      { startIndex: 12, remove: "", insert: "x " },
-      { startIndex: 12, remove: "x ", insert: "" },
-    ],
-  },
-  {
-    name: "an empty final clause changes how an earlier clause headed by cond is read",
-    initial: "(cond (cond (if) (if) (if)))",
-    edits: [
-      { startIndex: 27, remove: "", insert: " ()" },
-      { startIndex: 27, remove: " ()", insert: "" },
-    ],
-  },
-  {
-    name: "editing the last binding or adding a dotted tail rechecks the whole let",
+    name: "editing repeated sublists and adding a dotted tail preserves earlier elements",
     initial: "(let ((cond (if)) (cond (if)) (cond (if))) x)",
     edits: [
       { startIndex: 40, remove: "", insert: " y" },
@@ -118,19 +92,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "completing a binding after editing the body turns a list into let",
-    initial: "(let ((a 1 2)) x)",
-    edits: [
-      { startIndex: 15, remove: "x", insert: "y" },
-      { startIndex: 10, remove: " 2", insert: "" },
-      { startIndex: 10, remove: "", insert: " 2" },
-      { startIndex: 15, remove: "", insert: ". " },
-      { startIndex: 10, remove: " 2", insert: "" },
-      { startIndex: 13, remove: ". ", insert: "" },
-    ],
-  },
-  {
-    name: "completing a clause after editing a later one turns a list into cond",
+    name: "wrapping an element and removing its outer list preserves the remaining sublists",
     initial: "(f (cond (a) b (c)))",
     edits: [
       { startIndex: 16, remove: "c", insert: "d" },
@@ -142,7 +104,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "repairing a binding after editing an incomplete let restores the form",
+    name: "repairing an incomplete function quote preserves an edit in a sibling list",
     initial: "(let ((f ())) ((i) []))",
     edits: [
       { startIndex: 11, remove: "", insert: "#'", hasError: true },
@@ -151,19 +113,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "adding a binding value and changing let to let* preserve adjacent roles",
-    initial: "(let (x (y 1)) y)",
-    edits: [
-      { startIndex: 6, remove: "x", insert: "(x)" },
-      { startIndex: 8, remove: "", insert: " nil" },
-      { startIndex: 4, remove: "", insert: "*" },
-      { startIndex: 4, remove: "*", insert: "" },
-      { startIndex: 8, remove: " nil", insert: "" },
-      { startIndex: 6, remove: "(x)", insert: "x" },
-    ],
-  },
-  {
-    name: "joining or splitting a comment line rechecks the form head before it",
+    name: "joining or splitting a comment line changes which elements belong to the list",
     initial: "(let ;c\nc\n((f)))\n(let ;c ((f))\nx)",
     edits: [
       { startIndex: 7, remove: "\n", insert: "" },
@@ -173,7 +123,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "inserting the first letter of nil after a line comment rechecks let",
+    name: "editing a symbol immediately after a comment switches it to nil and back",
     initial: "(let;c\nil)",
     edits: [
       { startIndex: 7, remove: "", insert: "n" },
@@ -181,7 +131,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "removing and restoring a skip terminator rechecks the binding list after let",
+    name: "removing and restoring a skip terminator changes which list elements are visible",
     initial: "(let #@1 h\x1fi\x1f((f)))",
     edits: [
       { startIndex: 10, remove: "\x1f", insert: "" },
@@ -191,7 +141,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "editing skipped data after consecutive line comments rechecks cond clauses",
+    name: "editing skipped data after consecutive comments preserves the following list",
     initial: "(cond ;a\n#!b\n #@0 h\x1fi\x1f((f)))",
     edits: [
       { startIndex: 19, remove: "\x1f", insert: "" },
@@ -201,7 +151,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "editing a comment immediately after skipped data rechecks the form head",
+    name: "joining and splitting a comment immediately after skipped data restores the next element",
     initial: "(let #@a\x1f;b\ni\n((f)))",
     edits: [
       { startIndex: 11, remove: "\n", insert: "" },
@@ -209,7 +159,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "editing the second of two adjacent skip directives rechecks the form head",
+    name: "editing the second of two adjacent skip directives moves its terminator",
     initial: "(let #@a\x1f#@1 b\x1fi\x1f((f)))",
     edits: [
       { startIndex: 14, remove: "\x1f", insert: "" },
@@ -217,7 +167,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "changing the end of a symbol touching a skip terminator restores nil bindings",
+    name: "changing the last letter of a symbol touching a skip terminator restores nil",
     initial: "(let #@0\x1fnix)",
     edits: [
       { startIndex: 11, remove: "x", insert: "l" },
@@ -225,17 +175,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "a trailing expression changes the first string from body to documentation",
-    initial: '(defun f (x) "doc")',
-    edits: [
-      { startIndex: 18, remove: "", insert: " x" },
-      { startIndex: 18, remove: " x", insert: "" },
-      { startIndex: 10, remove: "", insert: "&rest " },
-      { startIndex: 10, remove: "&rest ", insert: "" },
-    ],
-  },
-  {
-    name: "editing a nested backquote restores comma depth before its siblings",
+    name: "editing nested backquotes and comma prefixes preserves sibling lists",
     initial: "``(,(defun a ()) ,,(defun b ())) (defun c ())",
     edits: [
       { startIndex: 0, remove: "`", insert: "" },
@@ -247,16 +187,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "changing the list head reclassifies unquotes as expressions, data or candidates",
-    initial: "(m `(,(defvar x) ,@(defvar y)))",
-    edits: [
-      { startIndex: 1, remove: "m", insert: "progn" },
-      { startIndex: 1, remove: "progn", insert: "quote" },
-      { startIndex: 1, remove: "quote", insert: "m" },
-    ],
-  },
-  {
-    name: "a dotted tail after a template changes an unquoted definition into a candidate and back",
+    name: "adding and removing a dot after a backquote changes only the tail",
     initial: "(progn `(,(defun f ())) c)",
     edits: [
       { startIndex: 24, remove: "", insert: ". " },
@@ -264,7 +195,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "a number or a longer symbol in a signature changes a definition into data and back",
+    name: "replacing a nested list with nil and extending it into a symbol updates atom boundaries",
     initial: "(defun f (x) x)",
     edits: [
       { startIndex: 10, remove: "x", insert: "1" },
@@ -275,7 +206,7 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "changing a marker prefix or its last letter reclassifies later parameters",
+    name: "adding and removing reader prefixes preserves the parts of an escaped symbol",
     initial: "(defun f (#_&opt\\ional x) x)",
     edits: [
       { startIndex: 11, remove: "_", insert: ":" },
@@ -286,25 +217,13 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "quoted and unresolved label values return to expression context after edits",
+    name: "quoting a label definition preserves the reference that follows it",
     initial: "(if c #1=(defvar v) #1#)",
     edits: [
       { startIndex: 6, remove: "", insert: "'" },
       { startIndex: 6, remove: "'", insert: "" },
       { startIndex: 1, remove: "if", insert: "fn" },
       { startIndex: 1, remove: "fn", insert: "if" },
-    ],
-  },
-  {
-    name: "quoting, renaming and repairing a definition recomputes its child fields",
-    initial: "(defun f (x) x)",
-    edits: [
-      { startIndex: 0, remove: "", insert: "'" },
-      { startIndex: 0, remove: "'", insert: "" },
-      { startIndex: 1, remove: "defun", insert: "other" },
-      { startIndex: 1, remove: "other", insert: "defun" },
-      { startIndex: 14, remove: ")", insert: "", hasError: true },
-      { startIndex: 14, remove: "", insert: ")" },
     ],
   },
   {
@@ -371,14 +290,18 @@ for (const { name, initial, edits } of [
     ],
   },
   {
-    name: "changing a subtable depth rechecks the slot count after skipped data",
+    name: "editing subtable depth and elements independently after skipped data",
     initial: `#^^[#@1 a\x1f1 0 ${"x ".repeat(16)}]`,
     edits: [
-      { startIndex: 10, remove: "1", insert: "2", hasError: true },
+      { startIndex: 10, remove: "1", insert: "2" },
       { startIndex: 14, remove: "", insert: "x ".repeat(16) },
       { startIndex: 10, remove: "2", insert: "#1#" },
-      { startIndex: 10, remove: "#1#", insert: "1", hasError: true },
+      { startIndex: 10, remove: "#1#", insert: "1" },
       { startIndex: 14, remove: "x ".repeat(16), insert: "" },
+      { startIndex: 10, remove: "1", insert: "4" },
+      { startIndex: 14, remove: "x ".repeat(16), insert: "" },
+      { startIndex: 12, remove: "0", insert: "", hasError: true },
+      { startIndex: 12, remove: "", insert: "0" },
     ],
   },
   {
@@ -435,10 +358,10 @@ for (const { name, initial, edits } of [
   });
 }
 
-test("editing one definition reuses unchanged definitions on both sides", () => {
-  const definition = "(defun f (x) (if x 1 0)) ";
-  const source = definition.repeat(32);
-  const startIndex = 16 * definition.length + definition.indexOf("1");
+test("editing one top-level list reuses unchanged lists on both sides", () => {
+  const list = "(defun f (x) (if x 1 0)) ";
+  const source = list.repeat(32);
+  const startIndex = 16 * list.length + list.indexOf("1");
   const parser = createParser();
   const tree = parser.parse(source);
   const ids = tree.rootNode.namedChildren.map((node) => node.id);

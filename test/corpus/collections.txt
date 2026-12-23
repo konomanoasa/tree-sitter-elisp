@@ -59,9 +59,18 @@ Dotted tail ends the list
 
 
 ==================
-Only unquotes that leave the entire template expose an expression
+A dot cannot precede the first list element
+:error
 ==================
-``(,(defun a ()) ,,(defun b ()) ,@(defun c ())) (defun d ())
+(. a)
+---
+
+
+
+==================
+Nested prefixes each own one value regardless of backquote depth
+==================
+``(,(if p x) ,,(if p y)) ,@(if p z)
 ---
 
 (source_file
@@ -72,100 +81,36 @@ Only unquotes that leave the entire template expose an expression
           value: (list
             (symbol)
             (symbol)
-            (list)))
+            (symbol)))
         (unquote
           value: (unquote
-            value: (defun_form
-              head: (symbol)
-              name: (symbol)
-              parameters: (parameter_list))))
-        (unquote_splicing
-          value: (list
-            (symbol)
-            (symbol)
-            (list))))))
-  (defun_form
-    head: (symbol)
-    name: (symbol)
-    parameters: (parameter_list)))
+            value: (list
+              (symbol)
+              (symbol)
+              (symbol)))))))
+  (unquote_splicing
+    value: (list
+      (symbol)
+      (symbol)
+      (symbol))))
 
 ==================
-Unquoting to the depth of an unresolved argument exposes only candidates
+Function quotation and its list spelling retain distinct source structure
 ==================
-(m `(a ,(defun f () x) `(,(if p x) ,,(if p y)) ,@(progn)))
+#'(lambda (x) x) (function (lambda (x) x))
 ---
 
 (source_file
+  (function_quote
+    value: (list
+      (symbol)
+      (list
+        (symbol))
+      (symbol)))
   (list
     (symbol)
-    (backquote
-      value: (list
-        (symbol)
-        (unquote
-          value: (defun_or_list
-            (symbol)
-            (symbol)
-            (list)
-            (symbol)))
-        (backquote
-          value: (list
-            (unquote
-              value: (list
-                (symbol)
-                (symbol)
-                (symbol)))
-            (unquote
-              value: (unquote
-                value: (if_or_list
-                  (symbol)
-                  (symbol)
-                  (symbol))))))
-        (unquote_splicing
-          value: (progn_or_list
-            (symbol)))))))
-
-==================
-An argument template inside an unquote preserves the outer expression context
-==================
-`(,(m `(,(defvar x))) ,@(defvar y))
----
-
-(source_file
-  (backquote
-    value: (list
-      (unquote
-        value: (list
-          (symbol)
-          (backquote
-            value: (list
-              (unquote
-                value: (defvar_or_list
-                  (symbol)
-                  (symbol)))))))
-      (unquote_splicing
-        value: (defvar_form
-          head: (symbol)
-          name: (symbol))))))
-
-==================
-Quoting a template keeps comma forms as data
-==================
-'`(,(defun a ())) `[,@(defun b ())]
----
-
-(source_file
-  (quote
-    value: (backquote
-      value: (list
-        (unquote
-          value: (list
-            (symbol)
-            (symbol)
-            (list))))))
-  (backquote
-    value: (vector
-      (unquote_splicing
-        value: (defun_form
-          head: (symbol)
-          name: (symbol)
-          parameters: (parameter_list))))))
+    (list
+      (symbol)
+      (list
+        (symbol))
+      (symbol))))

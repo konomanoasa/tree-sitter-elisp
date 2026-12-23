@@ -19,28 +19,32 @@ test("printed char tables retain nested subtable slots", () => {
   assert.equal(subtable.namedChildCount, subtableSlots + 2);
 });
 
-test("char tables and subtables require their structural slot counts", () => {
+test("char tables require at least 68 slots and subtables require depth and minimum", () => {
   const parser = createParser();
   for (const [prefix, count, hasError] of [
     ["#^[", 67, true],
     ["#^[", 69, false],
-    ["#^^[1 0 ", 15, true],
+    ["#^^[", 0, true],
+    ["#^^[1", 0, true],
+    ["#^^[1 0", 0, false],
+    ["#^^[4 0 ", 1, false],
+    ["#^^[1 0 ", 15, false],
     ["#^^[1 0 ", 16, false],
-    ["#^^[1 0 ", 17, true],
+    ["#^^[1 0 ", 17, false],
     ["#^^[2 0 ", 32, false],
-    ["#^^[1 0 ", 32, true],
-    ["#^^[1 0 ", 128, true],
-    ["#^^[2 0 ", 16, true],
-    ["#^^[2 0 ", 128, true],
-    ["#^^[3 0 ", 16, true],
-    ["#^^[3 0 ", 32, true],
-    ["#^^[3 0 ", 129, true],
-    ["#^^[0 0 ", 16, true],
-    ["#^^[-1 0 ", 16, true],
-    ["#^^[#x4 0 ", 128, true],
-    ["#^^[+0001. 0 ", 32, true],
+    ["#^^[1 0 ", 32, false],
+    ["#^^[1 0 ", 128, false],
+    ["#^^[2 0 ", 16, false],
+    ["#^^[2 0 ", 128, false],
+    ["#^^[3 0 ", 16, false],
+    ["#^^[3 0 ", 32, false],
+    ["#^^[3 0 ", 129, false],
+    ["#^^[0 0 ", 16, false],
+    ["#^^[-1 0 ", 16, false],
+    ["#^^[#x4 0 ", 128, false],
+    ["#^^[+0001. 0 ", 32, false],
     ["#^^[#B10 0 ", 32, false],
-    ["#^^[#36r+3 0 ", 16, true],
+    ["#^^[#36r+3 0 ", 16, false],
     ["#^^[1st 0 ", 32, false],
     ["#^^[1.5 0 ", 32, false],
   ]) {
@@ -53,8 +57,8 @@ test("subtable depth after comments and skipped data retains its own field", () 
   const prefix = "#^^[;ignored\n#!ignored\n#@1 x\x1f\u00a0";
   const parser = createParser();
   const table = (count) => `${prefix}#10R+02 0 ${"x ".repeat(count)}]`;
-  assert.equal(parser.parse(table(16)).rootNode.hasError, true);
-  const root = parser.parse(table(32)).rootNode;
+  assert.equal(parser.parse(table(32)).rootNode.hasError, false);
+  const root = parser.parse(table(16)).rootNode;
   assert.equal(root.hasError, false);
   const [node] = root.namedChildren;
   assert.deepEqual(
@@ -71,16 +75,15 @@ test("subtable depth after comments and skipped data retains its own field", () 
   assert.equal(node.childForFieldName("minimum")?.text, "0");
 });
 
-test("a label reference in subtable depth accepts each structural slot count", () => {
+test("a label reference in subtable depth leaves the element count unconstrained", () => {
   const parser = createParser();
-  for (const count of [16, 32, 128, 17]) {
+  for (const count of [0, 16, 17, 32, 128]) {
     const source = `(#1=1 #^^[#1# 0 ${"nil ".repeat(count)}])`;
     const root = parser.parse(source).rootNode;
-    assert.equal(root.hasError, count === 17, source);
-    if (!root.hasError) {
-      const [node] = root.descendantsOfType("sub_char_table");
-      assert.equal(node.childForFieldName("depth")?.type, "object_reference");
-    }
+    assert.equal(root.hasError, false, source);
+    const [node] = root.descendantsOfType("sub_char_table");
+    assert.equal(node.childForFieldName("depth")?.type, "object_reference");
+    assert.equal(node.namedChildCount, count + 2);
   }
 });
 

@@ -72,49 +72,6 @@ static void check_extra_lookahead(void) {
   assert(check_scan("#@00abc", 7, SKIP_TO_END_MARKER, 4) == 4);
 }
 
-static void check_form_lookahead(void) {
-  const char bindings[] =
-    "(let (x ?\\)) ; )\n(y #'(lambda () \"[)\")) #@1)\x1f(z #1=[a])) body) next";
-  const char clauses[] = "(p (x . y)) ; )\n([a] \"(\") #@1 )\x1f) next";
-  assert(
-    check_scan(bindings, strlen(bindings), BINDINGS_AHEAD, 0) ==
-    strlen(bindings) - strlen(" next")
-  );
-  assert(
-    check_scan(clauses, strlen(clauses), CLAUSES_AHEAD, 0) ==
-    strlen(clauses) - strlen(" next")
-  );
-}
-
-static void check_form_mismatch(void) {
-  static const struct {
-    const char *source;
-    enum Token token;
-  } cases[] = {
-    {"((.5e3 1)))", BINDINGS_AHEAD},
-    {"((x . y)))", BINDINGS_AHEAD},
-    {"((x a b)))", BINDINGS_AHEAD},
-    {"((x \"unfinished)", BINDINGS_AHEAD},
-    {"((x y)) body . z)", BINDINGS_AHEAD},
-    {"((x y)) body", BINDINGS_AHEAD},
-    {"(p) ())", CLAUSES_AHEAD},
-    {"(p) [x])", CLAUSES_AHEAD},
-    {"(p . q))", CLAUSES_AHEAD},
-    {"(p) . q)", CLAUSES_AHEAD},
-    {"(p)", CLAUSES_AHEAD},
-  };
-  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-    Input input = input_for(cases[i].source, strlen(cases[i].source));
-    bool valid[TOKEN_COUNT] = {[MISMATCH_AHEAD] = true};
-    valid[cases[i].token] = true;
-    Scanner scanner = {0};
-    assert(
-      tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, valid)
-    );
-    assert(input.lexer.result_symbol == MISMATCH_AHEAD && input.end == 0);
-  }
-}
-
 static void check_boundary_lookahead(void) {
   assert(check_scan(" \0\xa0\xa1", 4, SPACE, 3) == 4);
   assert(check_scan("", 0, SPACE, -1) == 0);
@@ -122,10 +79,9 @@ static void check_boundary_lookahead(void) {
   assert(check_scan("ab\xa0", 3, ESCAPED_SYMBOL_START, -1) == 3);
   assert(check_scan("ab\xa0", 3, SYMBOL_TEXT, 2) == 3);
   assert(check_scan("12\xa0", 3, INTEGER_START, 0) == 3);
-  assert(check_scan("&rest\xa0", 6, REST_START, 0) == 6);
   assert(check_scan("#_\xa0", 3, LITERAL_PREFIX, -1) == 3);
   assert(check_scan("#:\x80", 3, UNINTERNED_PREFIX, 2) == 3);
-  assert(check_scan("#^^[1\xa1", 6, SUBTABLE_OTHER, 3) == 6);
+  assert(check_scan("#^^[1\xa1", 6, SUB_CHAR_TABLE_MARKER, 3) == 3);
 
   Input input = input_for("\xa0", 1);
   Scanner scanner = {0};
@@ -135,17 +91,6 @@ static void check_boundary_lookahead(void) {
   );
   assert(input.lexer.result_symbol == SYMBOL_END);
   assert(input.end == 0 && input.position == 1);
-
-  input = input_for("(1\xa0", 3);
-  const bool bindings[TOKEN_COUNT] = {
-    [BINDINGS_AHEAD] = true,
-    [MISMATCH_AHEAD] = true
-  };
-  assert(
-    tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, bindings)
-  );
-  assert(input.lexer.result_symbol == MISMATCH_AHEAD);
-  assert(input.end == 0 && input.position == 3);
 }
 
 static void
@@ -162,47 +107,19 @@ check_extra_boundary(const char *source, enum Token end, size_t position) {
   char saved[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
   unsigned length =
     tree_sitter_elisp_external_scanner_serialize(&scanner, saved);
-  Scanner restored = {0};
-  tree_sitter_elisp_external_scanner_deserialize(&restored, saved, length);
+  assert(length == 1);
+  tree_sitter_elisp_external_scanner_deserialize(&scanner, NULL, 0);
+  assert(!scanner.after_extra);
+  tree_sitter_elisp_external_scanner_deserialize(&scanner, saved, length);
   const bool next[TOKEN_COUNT] = {[EXTRA_BOUNDARY] = true};
-  assert(
-    tree_sitter_elisp_external_scanner_scan(&restored, &input.lexer, next)
-  );
+  assert(tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, next));
   assert(
     input.lexer.result_symbol == EXTRA_BOUNDARY && input.position == position
   );
-  assert(tree_sitter_elisp_external_scanner_serialize(&restored, saved) == 0);
+  assert(tree_sitter_elisp_external_scanner_serialize(&scanner, saved) == 0);
   assert(
-    !tree_sitter_elisp_external_scanner_scan(&restored, &input.lexer, next)
+    !tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, next)
   );
-}
-
-static void check_backquote_depth(void) {
-  Scanner scanner =
-    {.depth = 257, .argument_template = true, .after_extra = true};
-  char saved[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
-  unsigned length =
-    tree_sitter_elisp_external_scanner_serialize(&scanner, saved);
-  tree_sitter_elisp_external_scanner_deserialize(&scanner, NULL, 0);
-  assert(!scanner.depth && !scanner.argument_template && !scanner.after_extra);
-  tree_sitter_elisp_external_scanner_deserialize(&scanner, saved, length);
-  assert(
-    scanner.depth == 257 && scanner.argument_template && scanner.after_extra
-  );
-
-  Input input = input_for(",@", 2);
-  const bool valid[TOKEN_COUNT] = {
-    [OPEN_UNQUOTE] = true,
-    [NESTED_SPLICE] = true
-  };
-  assert(
-    tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, valid)
-  );
-  assert(input.lexer.result_symbol == NESTED_SPLICE && scanner.depth == 256);
-  const bool end[TOKEN_COUNT] = {[END_UNQUOTE] = true};
-  assert(tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, end));
-  assert(input.lexer.result_symbol == END_UNQUOTE && scanner.depth == 257);
-  assert(scanner.argument_template);
 }
 
 int main(void) {
@@ -224,9 +141,10 @@ int main(void) {
     {"-10. ", DOTTED_INTEGER_START, 0},
     {"12abc ", INTEGER_START, -1},
     {"+2e- ", FLOAT_START, -1},
-    {"&opt\\ional ", OPTIONAL_START, 0},
-    {"\\&rest)", REST_START, 0},
-    {"&rest\\x", REST_START, -1},
+    {"&opt\\ional ", ESCAPED_SYMBOL_START, 0},
+    {"\\&rest)", ESCAPED_SYMBOL_START, 0},
+    {"n\\il ", ESCAPED_NIL_START, 0},
+    {"n\\ils ", ESCAPED_SYMBOL_START, 0},
     {"#2r2", RADIX_MARKER, -1},
     {"#12=(x)", LABEL_MARKER, 1},
     {"#12 =", LABEL_MARKER, -1},
@@ -237,10 +155,10 @@ int main(void) {
     {"#s#@0\x1f(", RECORD_MARKER, -1},
     {"#^[", CHAR_TABLE_MARKER, 2},
     {"#^", CHAR_TABLE_MARKER, -1},
+    {"#^^[", SUB_CHAR_TABLE_MARKER, 3},
+    {"#^^ [", SUB_CHAR_TABLE_MARKER, -1},
     {"#&0001\"\"", BOOL_MARKER, 2},
     {"#&1 ;", BOOL_MARKER, -1},
-    {"((\\.5e3 1) (#:foo) ##))", BINDINGS_AHEAD, 0},
-    {"`a", OPEN_BACKQUOTE, 0},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
     check_scan(
@@ -254,12 +172,9 @@ int main(void) {
   check_scan("\\\0", 2, SCANNED_ESCAPE, 2);
   check_scan("\\", 1, SCANNED_ESCAPE, -1);
   check_extra_lookahead();
-  check_form_lookahead();
-  check_form_mismatch();
   check_boundary_lookahead();
   check_extra_boundary("\n", COMMENT_END, 0);
   check_extra_boundary("\x1f;x", SKIP_TERMINATOR, 1);
-  check_backquote_depth();
   Input input = input_for("?", 1);
   const bool valid[TOKEN_COUNT] = {[CHARACTER_START] = true};
   char saved = 1;
