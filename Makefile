@@ -1,5 +1,5 @@
 NAME := tree-sitter-elisp
-VERSION := 0.4.0
+VERSION := 0.5.0
 DESCRIPTION := Tree-sitter grammar for Emacs Lisp.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-elisp
 
