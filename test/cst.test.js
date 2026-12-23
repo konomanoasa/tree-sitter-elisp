@@ -67,6 +67,22 @@ test("reader prefixes leave the symbol name intact and a keyword keeps its colon
   );
 });
 
+test("a field lookup ignores the fields of a child", () => {
+  for (const [source, ownerType, childType, field, text] of [
+    ["#16r1f", "radix_integer", "radix_prefix", "base", "16"],
+    ["#:a\\ b", "uninterned_symbol", "symbol_name", "part", "a"],
+    ["#_a\\ b", "literal_symbol", "symbol_name", "part", "a"],
+    ["(let ((x 1)) x)", "binding_list", "binding", "name", "x"],
+  ]) {
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    const [owner] = root.descendantsOfType(ownerType);
+    const [child] = owner.descendantsOfType(childType);
+    assert.equal(child.childForFieldName(field)?.text, text, source);
+    assert.equal(owner.childForFieldName(field), null, source);
+  }
+});
+
 test("NUL preserves the full spelling and the following form", () => {
   for (const [source, type, spelling] of [
     ["a\\\0b z", "symbol", "a\\\0b"],

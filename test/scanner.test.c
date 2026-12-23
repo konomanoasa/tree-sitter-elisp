@@ -86,6 +86,35 @@ static void check_form_lookahead(void) {
   );
 }
 
+static void check_form_mismatch(void) {
+  static const struct {
+    const char *source;
+    enum Token token;
+  } cases[] = {
+    {"((.5e3 1)))", BINDINGS_AHEAD},
+    {"((x . y)))", BINDINGS_AHEAD},
+    {"((x a b)))", BINDINGS_AHEAD},
+    {"((x \"unfinished)", BINDINGS_AHEAD},
+    {"((x y)) body . z)", BINDINGS_AHEAD},
+    {"((x y)) body", BINDINGS_AHEAD},
+    {"(p) ())", CLAUSES_AHEAD},
+    {"(p) [x])", CLAUSES_AHEAD},
+    {"(p . q))", CLAUSES_AHEAD},
+    {"(p) . q)", CLAUSES_AHEAD},
+    {"(p)", CLAUSES_AHEAD},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    Input input = input_for(cases[i].source, strlen(cases[i].source));
+    bool valid[TOKEN_COUNT] = {[MISMATCH_AHEAD] = true};
+    valid[cases[i].token] = true;
+    Scanner scanner = {0};
+    assert(
+      tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, valid)
+    );
+    assert(input.lexer.result_symbol == MISMATCH_AHEAD && input.end == 0);
+  }
+}
+
 static void check_boundary_lookahead(void) {
   assert(check_scan(" \0\xa0\xa1", 4, SPACE, 3) == 4);
   assert(check_scan("", 0, SPACE, -1) == 0);
@@ -106,6 +135,17 @@ static void check_boundary_lookahead(void) {
   );
   assert(input.lexer.result_symbol == SYMBOL_END);
   assert(input.end == 0 && input.position == 1);
+
+  input = input_for("(1\xa0", 3);
+  const bool bindings[TOKEN_COUNT] = {
+    [BINDINGS_AHEAD] = true,
+    [MISMATCH_AHEAD] = true
+  };
+  assert(
+    tree_sitter_elisp_external_scanner_scan(&scanner, &input.lexer, bindings)
+  );
+  assert(input.lexer.result_symbol == MISMATCH_AHEAD);
+  assert(input.end == 0 && input.position == 3);
 }
 
 static void
@@ -200,17 +240,6 @@ int main(void) {
     {"#&0001\"\"", BOOL_MARKER, 2},
     {"#&1 ;", BOOL_MARKER, -1},
     {"((\\.5e3 1) (#:foo) ##))", BINDINGS_AHEAD, 0},
-    {"((.5e3 1)))", BINDINGS_AHEAD, -1},
-    {"((x . y)))", BINDINGS_AHEAD, -1},
-    {"((x a b)))", BINDINGS_AHEAD, -1},
-    {"((x \"unfinished)", BINDINGS_AHEAD, -1},
-    {"((x y)) body . z)", BINDINGS_AHEAD, -1},
-    {"((x y)) body", BINDINGS_AHEAD, -1},
-    {"(p) ())", CLAUSES_AHEAD, -1},
-    {"(p) [x])", CLAUSES_AHEAD, -1},
-    {"(p . q))", CLAUSES_AHEAD, -1},
-    {"(p) . q)", CLAUSES_AHEAD, -1},
-    {"(p)", CLAUSES_AHEAD, -1},
     {"`a", OPEN_BACKQUOTE, 0},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
@@ -226,6 +255,7 @@ int main(void) {
   check_scan("\\", 1, SCANNED_ESCAPE, -1);
   check_extra_lookahead();
   check_form_lookahead();
+  check_form_mismatch();
   check_boundary_lookahead();
   check_extra_boundary("\n", COMMENT_END, 0);
   check_extra_boundary("\x1f;x", SKIP_TERMINATOR, 1);

@@ -346,8 +346,8 @@
 
 "\"" @punctuation.delimiter
 
-(list
-  "." @punctuation.delimiter)
+("." @punctuation.delimiter
+  tail: (_))
 
 (object_definition
   "#" @punctuation.special)
@@ -356,9 +356,11 @@
   "#" @punctuation.special)
 
 (propertized_string
+  .
   "#" @punctuation.special)
 
 (function_object
+  .
   "#" @punctuation.special)
 
 [

@@ -118,6 +118,39 @@ for (const { name, initial, edits } of [
     ],
   },
   {
+    name: "completing a binding after editing the body turns a list into let",
+    initial: "(let ((a 1 2)) x)",
+    edits: [
+      { startIndex: 15, remove: "x", insert: "y" },
+      { startIndex: 10, remove: " 2", insert: "" },
+      { startIndex: 10, remove: "", insert: " 2" },
+      { startIndex: 15, remove: "", insert: ". " },
+      { startIndex: 10, remove: " 2", insert: "" },
+      { startIndex: 13, remove: ". ", insert: "" },
+    ],
+  },
+  {
+    name: "completing a clause after editing a later one turns a list into cond",
+    initial: "(f (cond (a) b (c)))",
+    edits: [
+      { startIndex: 16, remove: "c", insert: "d" },
+      { startIndex: 13, remove: "b", insert: "(b)" },
+      { startIndex: 13, remove: "(b)", insert: "b" },
+      { startIndex: 0, remove: "(f ", insert: "", hasError: true },
+      { startIndex: 15, remove: ")", insert: "" },
+      { startIndex: 10, remove: "b", insert: "(b)" },
+    ],
+  },
+  {
+    name: "repairing a binding after editing an incomplete let restores the form",
+    initial: "(let ((f ())) ((i) []))",
+    edits: [
+      { startIndex: 11, remove: "", insert: "#'", hasError: true },
+      { startIndex: 18, remove: "i", insert: "", hasError: true },
+      { startIndex: 11, remove: "#'", insert: "" },
+    ],
+  },
+  {
     name: "adding a binding value and changing let to let* preserve adjacent roles",
     initial: "(let (x (y 1)) y)",
     edits: [
