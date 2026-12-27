@@ -142,7 +142,7 @@
         "required": false,
         "types": [
           {
-            "type": "integer",
+            "type": "number_digits",
             "named": true
           }
         ]
@@ -647,7 +647,7 @@
     "fields": {},
     "children": {
       "multiple": false,
-      "required": false,
+      "required": true,
       "types": [
         {
           "type": "number_digits",

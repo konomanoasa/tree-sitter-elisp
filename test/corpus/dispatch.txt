@@ -313,7 +313,7 @@ Bit vector lengths and function object slots
 
 (source_file
   (bool_vector
-    length: (integer)
+    length: (number_digits)
     data: (string
       (escape_sequence
         digits: (octal_digits))))
@@ -334,7 +334,7 @@ Bit vector length accepts the largest fixnum with leading zeroes
 
 (source_file
   (bool_vector
-    length: (integer)
+    length: (number_digits)
     data: (string)))
 
 ==================
@@ -345,7 +345,7 @@ A bit vector length beyond the fixnum range preserves the data boundary
 
 (source_file
   (bool_vector
-    length: (integer)
+    length: (number_digits)
     data: (string)))
 
 ==================

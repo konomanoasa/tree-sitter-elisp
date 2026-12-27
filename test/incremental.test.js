@@ -327,6 +327,45 @@ for (const { name, initial, edits } of [
     initial: '("猫")',
     edits: [{ startIndex: 3, remove: "", insert: "犬" }],
   },
+  ...[
+    "12",
+    "-1",
+    "+1.",
+    ".5e3",
+    "a\\ b",
+    "\\c",
+    ":\\k",
+    "\\:k",
+    "n\\il",
+    "\\nil",
+  ].map((atom) => ({
+    name: `undoing an unmatched reader prefix restores the parts of ${atom}`,
+    initial: `((${atom}\n))`,
+    edits: [
+      { startIndex: 0, remove: "((", insert: "#r#(#@\x1f", hasError: true },
+      { startIndex: 0, remove: "#r#(#@\x1f", insert: "((" },
+    ],
+  })),
+  ...[
+    { start: ";", end: "\n" },
+    { start: "#@", end: "\x1f" },
+  ].map(({ start, end }) => ({
+    name: `replacing a lone surrogate with ${JSON.stringify(end)} restores the text after ${start}`,
+    initial: `([]""${start}())(${end})`,
+    edits: [
+      {
+        startIndex: 9 + start.length,
+        remove: `${end})`,
+        insert: "\ud83d",
+        hasError: true,
+      },
+      {
+        startIndex: 9 + start.length,
+        remove: "\ud83d",
+        insert: `${end})`,
+      },
+    ],
+  })),
 ]) {
   test(name, () => {
     const parser = createParser();

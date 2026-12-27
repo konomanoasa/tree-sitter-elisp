@@ -141,7 +141,7 @@ test("reader prefixes and symbol escapes keep their own captures in nested lists
 });
 
 test("numeric roles, characters and comment markers have individual captures", () => {
-  assert.deepEqual(highlightedSpans("123.45e-67 #x+f ?a ;text"), [
+  assert.deepEqual(highlightedSpans('123.45e-67 #x+f #&003"7" ?a ;text'), [
     ["123", "number.float"],
     [".", "number.float"],
     ["45", "number.float"],
@@ -151,11 +151,51 @@ test("numeric roles, characters and comment markers have individual captures", (
     ["#x", "number"],
     ["+", "number"],
     ["f", "number"],
+    ["#&amp;", "punctuation.special"],
+    ["003", "number"],
+    ["&quot;", "punctuation.delimiter"],
+    ["7", "string"],
+    ["&quot;", "punctuation.delimiter"],
     ["?", "character"],
     ["a", "character"],
     [";", "comment"],
     ["text", "comment"],
   ]);
+});
+
+test("leaves whose type decides their role keep their captures inside an error", () => {
+  for (const { source, expected } of [
+    {
+      source: String.raw`"\C-a\M-猫" #xf )b +.5`,
+      expected: [
+        ["a", "string.escape"],
+        ["#x", "number"],
+      ],
+    },
+    {
+      source: String.raw`(?a ?\N{U+41) ?\N{SPACE!`,
+      expected: [
+        ["a", "character"],
+        ["41", "string.escape"],
+        ["SPACE", "string.escape"],
+      ],
+    },
+  ]) {
+    const texts = expected.map(([text]) => text);
+    assert.deepEqual(
+      highlightedSpans(source).filter(([text]) => texts.includes(text)),
+      expected,
+    );
+  }
+});
+
+test("an equals sign outside a label definition is not highlighted as its sign", () => {
+  assert.deepEqual(
+    highlightedSpans("(a . b = c)").filter(
+      ([, capture]) => capture === "punctuation.special",
+    ),
+    [],
+  );
 });
 
 test("each skip directive leaf has a comment capture through the actual terminator or EOF", () => {

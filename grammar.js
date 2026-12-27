@@ -15,7 +15,11 @@ const modifiedEscape = ($, nested, extra) =>
     field("value", choice(nested, $.escape_character)),
   );
 const sign = () => optional(choice(token.immediate("+"), token.immediate("-")));
-const prefix = (marker, value) => seq(marker, field("value", value));
+const symbolPart = (...tokens) => field("part", choice(...tokens));
+const prefix = ($, marker, spelling) =>
+  seq(alias(marker, spelling), field("value", $._form));
+const collectionStart = ($, bracket) =>
+  seq(alias($._collection_marker, "#"), token.immediate(prec(-1, bracket)));
 const copies = (count, rule) => seq(...Array(count).fill(rule));
 const definition = ($, value) =>
   seq(
@@ -51,9 +55,21 @@ const propertyItems = ($, items, remainder) =>
 
 export default grammar({
   name: "elisp",
-  inline: ($) => [$._non_list_form, $._symbol],
-  extras: ($) => [$._space, $.comment, $.skipped_data, $._extra_boundary],
+  inline: ($) => [
+    $._escape_body,
+    $._symbol,
+    $._symbol_rest,
+    $._non_list_form,
+    $._number_sign,
+    $._whole_number,
+  ],
+  extras: ($) => [$._space, $.comment, $.skipped_data],
   externals: ($) => [
+    $._quote_marker,
+    $._backquote_marker,
+    $._unquote_marker,
+    $._unquote_splicing_marker,
+    $._function_quote_marker,
     $._closing_dot,
     $._tail_end,
     $._character_start,
@@ -63,10 +79,11 @@ export default grammar({
     $._scanned_escape,
     $.radix_prefix,
     $._radix_marker,
-    $._integer_start,
-    $._dotted_integer_start,
-    $._float_start,
-    $._scientific_start,
+    $._number_plus,
+    $._number_minus,
+    $._number_digits,
+    $._number_point,
+    $._number_end,
     $._label_marker,
     $._label_end,
     $._bool_marker,
@@ -76,10 +93,10 @@ export default grammar({
     $._sub_char_table_marker,
     $.symbol,
     $.keyword,
-    $._escaped_symbol_start,
-    $._escaped_keyword_start,
-    $._escaped_nil_start,
-    $._escaped_name_start,
+    $._keyword_text,
+    $._keyword_escape,
+    $._nil_text,
+    $._nil_escape,
     $.symbol_text,
     $.symbol_escape,
     $._symbol_end,
@@ -99,7 +116,6 @@ export default grammar({
     $._remaining_text,
     $.skip_terminator,
     $._skip_eof,
-    $._extra_boundary,
     $._space,
   ],
 
@@ -187,7 +203,7 @@ export default grammar({
     _symbol: ($) =>
       choice(
         $.symbol,
-        alias($._escaped_symbol, $.symbol),
+        alias($.escaped_name, $.symbol),
         $.uninterned_symbol,
         $.literal_symbol,
         alias("##", $.symbol),
@@ -200,15 +216,26 @@ export default grammar({
       ),
     uninterned_symbol: ($) => prefixedName($, "#:", $._uninterned_prefix),
     literal_symbol: ($) => prefixedName($, "#_", $._literal_prefix),
-    _escaped_symbol: ($) => seq($._escaped_symbol_start, $._symbol_parts),
-    _escaped_keyword: ($) => seq($._escaped_keyword_start, $._symbol_parts),
-    _escaped_nil: ($) => seq($._escaped_nil_start, $._symbol_parts),
-    escaped_name: ($) => seq($._escaped_name_start, $._symbol_parts),
-    _symbol_parts: ($) =>
+    escaped_name: ($) =>
+      seq(symbolPart($.symbol_text, $.symbol_escape), $._symbol_rest),
+    _escaped_keyword: ($) =>
       seq(
-        repeat1(field("part", choice($.symbol_text, $.symbol_escape))),
-        $._symbol_end,
+        symbolPart(
+          alias($._keyword_text, $.symbol_text),
+          alias($._keyword_escape, $.symbol_escape),
+        ),
+        $._symbol_rest,
       ),
+    _escaped_nil: ($) =>
+      seq(
+        symbolPart(
+          alias($._nil_text, $.symbol_text),
+          alias($._nil_escape, $.symbol_escape),
+        ),
+        $._symbol_rest,
+      ),
+    _symbol_rest: ($) =>
+      seq(repeat(symbolPart($.symbol_text, $.symbol_escape)), $._symbol_end),
     _non_list_form: ($) =>
       choice(
         $.integer,
@@ -233,18 +260,18 @@ export default grammar({
         $.unquote,
         $.unquote_splicing,
       ),
+    _list_head: ($) => seq("(", form($)),
     list: ($) =>
-      seq(
-        "(",
-        optional(seq(form($), forms($), optional(listTail($, $._form)))),
-        ")",
+      choice(
+        seq("(", ")"),
+        seq($._list_head, forms($), optional(listTail($, $._form)), ")"),
       ),
     vector: ($) => seq("[", forms($), "]"),
-    quote: ($) => prefix("'", $._form),
-    backquote: ($) => prefix("`", $._form),
-    unquote: ($) => prefix(",", $._form),
-    unquote_splicing: ($) => prefix(",@", $._form),
-    function_quote: ($) => prefix("#'", $._form),
+    quote: ($) => prefix($, $._quote_marker, "'"),
+    backquote: ($) => prefix($, $._backquote_marker, "`"),
+    unquote: ($) => prefix($, $._unquote_marker, ","),
+    unquote_splicing: ($) => prefix($, $._unquote_splicing_marker, ",@"),
+    function_quote: ($) => prefix($, $._function_quote_marker, "#'"),
     load_file_name: () => "#$",
     object_definition: ($) => definition($, $._form),
     _string_definition: ($) => definition($, $._string_value),
@@ -255,18 +282,12 @@ export default grammar({
         alias($._label_end, "#"),
       ),
     label: () => token.immediate(/[0-9]+/),
-    record: ($) =>
-      seq(
-        alias($._record_marker, "#s"),
-        "(",
-        field("type", $._form),
-        forms($),
-        ")",
-      ),
+    _record_head: ($) =>
+      seq(alias($._record_marker, "#s"), "(", field("type", $._form)),
+    record: ($) => seq($._record_head, forms($), ")"),
     propertized_string: ($) =>
       seq(
-        alias($._collection_marker, "#"),
-        "(",
+        collectionStart($, "("),
         field("text", $._string_value),
         repeat($.text_property),
         ")",
@@ -317,15 +338,17 @@ export default grammar({
     bool_vector: ($) =>
       seq(
         alias($._bool_marker, "#&"),
-        optional(field("length", alias(token.immediate(/[0-9]+/), $.integer))),
+        optional(field("length", $.number_digits)),
         field("data", $.string),
       ),
-    _table_slots_16: ($) => copies(16, $._form),
+    _table_slots_2: ($) => copies(2, $._form),
+    _table_slots_4: ($) => copies(2, $._table_slots_2),
+    _table_slots_16: ($) => copies(4, $._table_slots_4),
     char_table: ($) =>
       seq(
         alias($._char_table_marker, "#^"),
         "[",
-        copies(4, $._form),
+        $._table_slots_4,
         copies(4, $._table_slots_16),
         forms($),
         "]",
@@ -341,22 +364,20 @@ export default grammar({
       ),
     function_object: ($) =>
       seq(
-        alias($._collection_marker, "#"),
-        "[",
+        collectionStart($, "["),
         copies(3, $._form),
         optional(seq($._form, optional(seq($._form, optional($._form))))),
         "]",
       ),
-    integer: ($) =>
+    _number_sign: ($) =>
+      choice(alias($._number_plus, "+"), alias($._number_minus, "-")),
+    _whole_number: ($) =>
       choice(
-        seq($._integer_start, sign(), $.number_digits),
-        seq(
-          $._dotted_integer_start,
-          sign(),
-          $.number_digits,
-          token.immediate("."),
-        ),
+        alias($._number_digits, $.number_digits),
+        seq($._number_sign, $.number_digits),
       ),
+    integer: ($) =>
+      seq($._whole_number, optional(token.immediate(".")), $._number_end),
     radix_integer: ($) =>
       seq(
         choice($.radix_prefix, alias($.explicit_radix_prefix, $.radix_prefix)),
@@ -371,20 +392,21 @@ export default grammar({
       ),
     number_digits: () => token.immediate(/[0-9]+/),
     float: ($) =>
-      choice(
-        seq($._float_start, sign(), $._fractional),
-        seq(
-          $._scientific_start,
-          sign(),
-          choice(
-            $._fractional,
-            seq($.number_digits, optional(token.immediate("."))),
-          ),
-          $._exponent,
+      seq(
+        choice(
+          seq($._fractional, optional($._exponent)),
+          seq($._whole_number, optional(token.immediate(".")), $._exponent),
         ),
+        $._number_end,
       ),
     _fractional: ($) =>
-      seq(optional($.number_digits), token.immediate("."), $.number_digits),
+      seq(
+        choice(
+          alias($._number_point, "."),
+          seq(choice($._whole_number, $._number_sign), token.immediate(".")),
+        ),
+        $.number_digits,
+      ),
     _exponent: ($) =>
       seq(
         choice(token.immediate("e"), token.immediate("E")),

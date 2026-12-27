@@ -73,6 +73,7 @@ test("a field lookup ignores the fields of a child", () => {
     ["#:a\\ b", "uninterned_symbol", "symbol_name", "part", "a"],
     ["#_a\\ b", "literal_symbol", "symbol_name", "part", "a"],
     ["[(if x . y)]", "vector", "list", "tail", "y"],
+    ["?\\C-a", "character", "escape_sequence", "value", "a"],
   ]) {
     const root = createParser().parse(source).rootNode;
     assert.equal(root.hasError, false, source);

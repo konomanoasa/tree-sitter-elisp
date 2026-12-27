@@ -38,12 +38,13 @@
 
 (radix_integer
   [
-    (radix_prefix
-      !base)
     (number_digits)
     "+"
     "-"
   ] @number)
+
+(radix_prefix
+  !base) @number
 
 (radix_prefix
   [
@@ -54,7 +55,7 @@
   ] @number)
 
 (bool_vector
-  length: (integer) @number)
+  length: (number_digits) @number)
 
 (float
   [
@@ -68,10 +69,9 @@
   ] @number.float)
 
 (character
-  [
-    "?"
-    (character_content)
-  ] @character)
+  "?" @character)
+
+(character_content) @character
 
 (string_content) @string
 
@@ -99,10 +99,13 @@
     "{"
     "}"
     (octal_digits)
-    (hex_digits)
-    (escape_character)
-    (character_name)
   ] @string.escape)
+
+[
+  (hex_digits)
+  (character_name)
+  (escape_character)
+] @string.escape
 
 [
   (comment_marker)
@@ -128,7 +131,10 @@
   "." @punctuation.delimiter)
 
 (object_definition
-  "#" @punctuation.special)
+  [
+    "#"
+    "="
+  ] @punctuation.special)
 
 (object_reference
   "#" @punctuation.special)
@@ -153,6 +159,5 @@
   "#:"
   "#_"
   "#&"
-  "="
   (load_file_name)
 ] @punctuation.special
