@@ -38,7 +38,7 @@ function highlightedSpans(source) {
     "--style",
     "classes",
     "--scope",
-    "source.elisp",
+    "source.emacs.lisp",
     input,
   ]);
   assert.ifError(result.error);

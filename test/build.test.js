@@ -60,7 +60,7 @@ test("grammar registrations match the supported languages", () => {
     {
       name: "elisp",
       title: "Emacs Lisp",
-      scope: "source.elisp",
+      scope: "source.emacs.lisp",
       path: ".",
       "file-types": ["el"],
       highlights: "queries/highlights.scm",
