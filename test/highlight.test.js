@@ -1,45 +1,44 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { createTreeSitter, root } from "../scripts/tree-sitter.js";
 
-function highlightedSpans(source) {
-  using runner = createTreeSitter();
+let runner;
+let captures;
+before(() => {
+  runner = createTreeSitter();
+  captures = join(runner.directory, "captures.txt");
   const captureNames = Object.keys(
     JSON.parse(readFileSync(join(root, ".tsqueryrc.json"), "utf8"))
       .valid_captures.highlights,
   );
-  const config = join(runner.directory, "highlight.json");
-  const captures = join(runner.directory, "captures.txt");
-  const input = join(runner.directory, "sample.el");
-  writeFileSync(
-    config,
-    JSON.stringify({
-      "parser-directories": [],
-      theme: Object.fromEntries(
-        captureNames.map((name, index) => [name, index + 16]),
-      ),
-    }),
+  const config = JSON.parse(readFileSync(runner.configPath, "utf8"));
+  config.theme = Object.fromEntries(
+    captureNames.map((name, index) => [name, index + 16]),
   );
+  writeFileSync(runner.configPath, JSON.stringify(config));
   writeFileSync(captures, captureNames.join("\n"));
+});
+after(() => runner?.close());
+
+function highlightedSpans(source) {
+  const input = join(runner.directory, "sample.el");
   writeFileSync(input, source);
   const result = runner.run([
     "highlight",
-    "--grammar-path",
-    root,
-    "--config-path",
-    config,
-    "--scope",
-    "source.elisp",
     "--check",
     "--captures-path",
     captures,
+    "--config-path",
+    runner.configPath,
     "--html",
-    "--style",
-    "classes",
     "--layout",
     "fragment",
+    "--style",
+    "classes",
+    "--scope",
+    "source.elisp",
     input,
   ]);
   assert.ifError(result.error);

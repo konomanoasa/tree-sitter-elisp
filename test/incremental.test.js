@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createTreeSitter } from "../scripts/tree-sitter.js";
 import { snapshot } from "./support/cst.js";
-import { createParser } from "./support/parser.js";
+import { createParser, createUtf8Parser } from "./support/parser.js";
 
 const point = (text, index) => {
   const lines = text.slice(0, index).split("\n");
@@ -396,6 +397,42 @@ for (const { name, initial, edits } of [
     }
   });
 }
+
+test("breaking and repairing a UTF-8 space restores both symbol ranges", () => {
+  using runner = createTreeSitter();
+  const parseUtf8 = createUtf8Parser(runner);
+  const source = Buffer.from("a\u00a0b");
+  const fresh = parseUtf8(source, 0);
+  assert.deepEqual(
+    Array.from(
+      fresh.matchAll(/^0:(\d+) +- +0:(\d+) +symbol\b/gm),
+      ([, start, end]) => [Number(start), Number(end)],
+    ),
+    [
+      [0, 1],
+      [3, 4],
+    ],
+  );
+  const damage = "2 1 ";
+  const repair = "1 1 \u00a0";
+  parseUtf8(source, 1, damage);
+  assert.equal(parseUtf8(source, 0, damage, repair), fresh);
+});
+
+test("resuming a parse preserves nested lists and the dotted tail", () => {
+  const count = 32;
+  const source = `(m${" (defun f (x) x)".repeat(count)} . t)`;
+  const item = " (list (symbol) (symbol) (list (symbol)) (symbol))";
+  const fresh = createParser().parse(source).rootNode;
+  assert.equal(
+    fresh.toString(),
+    `(source_file (list (symbol)${item.repeat(count)} tail: (t)))`,
+  );
+  const parser = createParser();
+  const paused = parser.parse(source, null, { progressCallback: () => true });
+  assert.equal(paused, null);
+  assert.deepEqual(snapshot(parser.parse(source).rootNode), snapshot(fresh));
+});
 
 test("editing one top-level list reuses unchanged lists on both sides", () => {
   const list = "(defun f (x) (if x 1 0)) ";

@@ -10,6 +10,8 @@
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 GNU Emacs Lisp 31.1.
 
+This grammar was written from scratch.
+
 ## Installation
 
 ```sh

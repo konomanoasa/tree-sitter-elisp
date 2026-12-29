@@ -2,6 +2,92 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createParser } from "./support/parser.js";
 
+test("reader prefixes leave the symbol name intact and a keyword keeps its colon", () => {
+  const source = "#:foo #_bar :keyword #::a #_a\\ b #: #_ tail";
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root.namedChildren.map((node) =>
+      node.childCount ? node.children.map((child) => child.text) : [node.text],
+    ),
+    [
+      ["#:", "foo"],
+      ["#_", "bar"],
+      [":keyword"],
+      ["#:", ":a"],
+      ["#_", "a\\ b"],
+      ["#:"],
+      ["#_"],
+      ["tail"],
+    ],
+  );
+});
+
+test("number and character leaves span only the pieces consumed by the reader", () => {
+  const source = String.raw`123.45e-67 #016r+ff -12. 1e+INF ?a ?\M-\x41 ?\s-\A-; 1e 12abc ; note
+#!script
+;`;
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(root.namedChildren.map(leaves), [
+    ["123", ".", "45", "e", "-", "67"],
+    ["#", "016", "r", "+", "ff"],
+    ["-", "12", "."],
+    ["1", "e", "+", "INF"],
+    ["?", "a"],
+    ["?", "\\M-", "\\x", "41"],
+    ["?", "\\s-", "\\A-", ";"],
+    ["1e"],
+    ["12abc"],
+    [";", " note"],
+    ["#!", "script"],
+    [";"],
+  ]);
+});
+
+test("skip directives separate the count and actual terminator from opaque text", () => {
+  const parser = createParser();
+  for (const [source, expected] of Object.entries({
+    "#@": [["#@"]],
+    "#@1": [["#@", "1"]],
+    "#@00": [["#@00"]],
+    "#@0\x1fx": [["#@", "0", "\x1f"], ["x"]],
+    "#@01\x1fx\x1fy": [["#@", "01", "\x1fx", "\x1f"], ["y"]],
+    "#@09223372036854775808\x1fx\x1fy": [
+      ["#@", "09223372036854775808", "\x1fx", "\x1f"],
+      ["y"],
+    ],
+    "#@3 abc\x1fz": [["#@", "3", " abc", "\x1f"], ["z"]],
+    "#@;#@00\0\n": [["#@", ";#@00\0\n"]],
+    "#@0001\x1f\0(x)": [["#@00", "01\x1f\0(x)"]],
+  })) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    assert.deepEqual(root.namedChildren.map(leaves), expected, source);
+  }
+});
+
+function leaves(node) {
+  return node.childCount ? node.children.flatMap(leaves) : [node.text];
+}
+
+test("symbol escapes and record delimiters stay distinct from names and reader prefixes", () => {
+  const root = createParser().parse(
+    "a\\ b #:a\\+b #_a\\+b :a\\+b #s(x 1)",
+  ).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(root.namedChildren.map(leaves), [
+    ["a", "\\ ", "b"],
+    ["#:", "a", "\\+", "b"],
+    ["#_", "a", "\\+", "b"],
+    [":a", "\\+", "b"],
+    ["#s", "(", "x", "1", ")"],
+  ]);
+  const table = createParser().parse(`#^[${"nil ".repeat(68)}]`).rootNode;
+  assert.equal(table.hasError, false);
+  assert.deepEqual(leaves(table).slice(0, 2), ["#^", "["]);
+});
+
 test("printed char tables retain nested subtable slots", () => {
   const ordinarySlots = 68;
   const subtableSlots = 128;
