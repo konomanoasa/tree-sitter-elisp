@@ -124,6 +124,24 @@ for (const { name, initial, edits } of [
     ],
   },
   {
+    name: "uncommenting, joining and emptying lines in a run of comments preserves the others",
+    initial: "(a\n;b\n;c\n;d\n . e\n;f\n;g\n)",
+    edits: [
+      { startIndex: 6, remove: ";", insert: "" },
+      { startIndex: 6, remove: "", insert: ";" },
+      { startIndex: 5, remove: "\n", insert: "" },
+      { startIndex: 5, remove: "", insert: "\n" },
+      { startIndex: 7, remove: "c", insert: "" },
+      { startIndex: 7, remove: "", insert: "c" },
+      { startIndex: 1, remove: "", insert: "#", hasError: true },
+      { startIndex: 1, remove: "#", insert: "" },
+      { startIndex: 13, remove: ". ", insert: "" },
+      { startIndex: 13, remove: "", insert: ". " },
+      { startIndex: 20, remove: ";", insert: "#!", hasError: true },
+      { startIndex: 20, remove: "#!", insert: ";" },
+    ],
+  },
+  {
     name: "editing a symbol immediately after a comment switches it to nil and back",
     initial: "(let;c\nil)",
     edits: [

@@ -377,6 +377,23 @@ static bool read_boundary(TSLexer *lexer, bool found) {
   return found;
 }
 
+static bool comment_ahead(TSLexer *lexer) {
+  while (space_char(lexer)) advance(lexer);
+  return lexer->lookahead == ';';
+}
+
+static bool space(TSLexer *lexer, const bool *valid) {
+  enum Token token = comment_ahead(lexer) ? COMMENT_GAP : SPACE;
+  lexer->mark_end(lexer);
+  return read_boundary(lexer, accept(lexer, valid, token));
+}
+
+static bool comment_run_part(TSLexer *lexer, const bool *valid) {
+  lexer->mark_end(lexer);
+  enum Token token = comment_ahead(lexer) ? COMMENT_RUN_NEXT : COMMENT_RUN_END;
+  return read_boundary(lexer, accept(lexer, valid, token));
+}
+
 static bool take_digits(TSLexer *lexer, int radix) {
   if (digit_value(lexer->lookahead) >= radix) return false;
   do {
@@ -685,7 +702,10 @@ bool tree_sitter_elisp_external_scanner_scan(
       return read_boundary(lexer, atom_end(lexer, NUMBER_END));
     if (valid[SYMBOL_NAME])
       return read_boundary(lexer, symbol_name(lexer, valid));
+    if (valid[COMMENT_RUN_END] && lexer->lookahead != ';')
+      return comment_run_part(lexer, valid);
   }
+  if (space_char(lexer)) return space(lexer, valid);
   if (take(lexer, '\'')) return marker(lexer, valid, QUOTE_MARKER, 0);
   if (take(lexer, '`')) return marker(lexer, valid, BACKQUOTE_MARKER, 0);
   if (take(lexer, ','))
@@ -704,11 +724,6 @@ bool tree_sitter_elisp_external_scanner_scan(
     return dispatch(lexer, valid);
   }
   if (valid[CHARACTER_START] && take(lexer, '?')) return character_start(lexer);
-  if (space_char(lexer)) {
-    while (space_char(lexer)) advance(lexer);
-    lexer->mark_end(lexer);
-    return read_boundary(lexer, accept(lexer, valid, SPACE));
-  }
   if (!valid[SYMBOL]) return false;
   bool numeric = number_ahead(lexer);
   bool symbol = true;

@@ -16,6 +16,11 @@ const modifiedEscape = ($, nested, extra) =>
   );
 const sign = () => optional(choice(token.immediate("+"), token.immediate("-")));
 const symbolPart = (...tokens) => field("part", choice(...tokens));
+const escapedWord = ($, text, escaped) =>
+  seq(
+    symbolPart(alias(text, $.symbol_text), alias(escaped, $.symbol_escape)),
+    $._symbol_rest,
+  );
 const prefix = ($, marker, spelling) =>
   seq(alias(marker, spelling), field("value", $._form));
 const collectionStart = ($, bracket) =>
@@ -41,7 +46,8 @@ const prefixedName = ($, spelling, marker) =>
     ),
   );
 
-const form = ($) => choice($._non_list_form, $.list, $.object_definition);
+const form = ($, aliased = $._aliased_symbol) =>
+  choice($._plain_form, aliased, $.list, $.object_definition);
 const forms = ($) => repeat(form($));
 
 const listTail = ($, value) =>
@@ -57,13 +63,13 @@ export default grammar({
   name: "elisp",
   inline: ($) => [
     $._escape_body,
-    $._symbol,
+    $._aliased_symbol,
     $._symbol_rest,
-    $._non_list_form,
+    $._plain_form,
     $._number_sign,
     $._whole_number,
   ],
-  extras: ($) => [$._space, $.comment, $.skipped_data],
+  extras: ($) => [$._space, $.comment, $._comment_run, $.skipped_data],
   externals: ($) => [
     $._quote_marker,
     $._backquote_marker,
@@ -117,13 +123,21 @@ export default grammar({
     $.skip_terminator,
     $._skip_eof,
     $._space,
+    $._comment_gap,
+    $._comment_run_next,
+    $._comment_run_end,
   ],
 
   rules: {
     source_file: forms,
-    _form: form,
+    _form: ($) => form($),
     comment: ($) =>
-      seq($.comment_marker, optional($.comment_text), $._comment_end),
+      seq($.comment_marker, choice($.comment_text, $._comment_end)),
+    _comment_run: ($) => {
+      const line = seq($._comment_gap, $._comment_run_next);
+      const lastLine = seq($._comment_gap, $._comment_run_end);
+      return choice(lastLine, seq(line, repeat(line), lastLine));
+    },
     skipped_data: ($) =>
       seq(
         $.skip_marker,
@@ -200,47 +214,33 @@ export default grammar({
     octal_digits: () => token.immediate(/[0-7]{1,3}/),
     hex_digits: () => token.immediate(/[0-9a-fA-F]+/),
     character_name: () => token.immediate(/[A-Za-z0-9 \t\n\v\f\r()-]+/),
-    _symbol: ($) =>
+    _aliased_symbol: ($) =>
       choice(
-        $.symbol,
         alias($.escaped_name, $.symbol),
-        $.uninterned_symbol,
-        $.literal_symbol,
         alias("##", $.symbol),
         alias($._closing_dot, $.symbol),
-        $.t,
-        $.nil,
         alias($._escaped_nil, $.nil),
-        $.keyword,
         alias($._escaped_keyword, $.keyword),
       ),
+    _head_symbol: ($) => $._aliased_symbol,
     uninterned_symbol: ($) => prefixedName($, "#:", $._uninterned_prefix),
     literal_symbol: ($) => prefixedName($, "#_", $._literal_prefix),
     escaped_name: ($) =>
       seq(symbolPart($.symbol_text, $.symbol_escape), $._symbol_rest),
-    _escaped_keyword: ($) =>
-      seq(
-        symbolPart(
-          alias($._keyword_text, $.symbol_text),
-          alias($._keyword_escape, $.symbol_escape),
-        ),
-        $._symbol_rest,
-      ),
-    _escaped_nil: ($) =>
-      seq(
-        symbolPart(
-          alias($._nil_text, $.symbol_text),
-          alias($._nil_escape, $.symbol_escape),
-        ),
-        $._symbol_rest,
-      ),
+    _escaped_keyword: ($) => escapedWord($, $._keyword_text, $._keyword_escape),
+    _escaped_nil: ($) => escapedWord($, $._nil_text, $._nil_escape),
     _symbol_rest: ($) =>
       seq(repeat(symbolPart($.symbol_text, $.symbol_escape)), $._symbol_end),
-    _non_list_form: ($) =>
+    _plain_form: ($) =>
       choice(
         $.integer,
         $.radix_integer,
-        $._symbol,
+        $.symbol,
+        $.uninterned_symbol,
+        $.literal_symbol,
+        $.t,
+        $.nil,
+        $.keyword,
         $.object_reference,
         $.propertized_string,
         $.record,
@@ -260,7 +260,7 @@ export default grammar({
         $.unquote,
         $.unquote_splicing,
       ),
-    _list_head: ($) => seq("(", form($)),
+    _list_head: ($) => seq("(", form($, $._head_symbol)),
     list: ($) =>
       choice(
         seq("(", ")"),
@@ -307,7 +307,8 @@ export default grammar({
       ),
     _properties: ($) =>
       choice(
-        $._non_list_form,
+        $._plain_form,
+        $._aliased_symbol,
         alias($._even_property_list, $.list),
         alias($._property_definition, $.object_definition),
       ),

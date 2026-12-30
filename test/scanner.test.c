@@ -66,6 +66,7 @@ static void check_boundary_lookahead(void) {
   assert(check_scan("#[ x", 4, COLLECTION_MARKER, 1) == 3);
   assert(check_scan(" \0\xa0\xa1", 4, SPACE, 3) == 4);
   assert(check_scan("", 0, SPACE, -1) == 0);
+  assert(check_scan("\n\xa1", 2, COMMENT_RUN_END, 0) == 2);
   assert(check_scan(" \xa0\xa1", 3, SYMBOL, -1) == 3);
   assert(check_scan("ab\xa0", 3, SYMBOL, -1) == 3);
   assert(check_scan("\\a\xa0", 3, SYMBOL_ESCAPE, 2) == 3);
@@ -94,6 +95,17 @@ static void check_boundary_lookahead(void) {
     assert(input.lexer.result_symbol == parts[i].token);
     assert(input.end == parts[i].end && input.position == length);
   }
+}
+
+static void check_comment_run(void) {
+  Input input = input_for("\n;a", 3);
+  const bool valid[TOKEN_COUNT] = {
+    [COMMENT_RUN_NEXT] = true,
+    [COMMENT_RUN_END] = true
+  };
+  assert(tree_sitter_elisp_external_scanner_scan(NULL, &input.lexer, valid));
+  assert(input.lexer.result_symbol == COMMENT_RUN_NEXT);
+  assert(input.end == 0 && input.position == 1);
 }
 
 static void check_stateless_lifecycle(void) {
@@ -167,6 +179,12 @@ int main(void) {
     {"#&0001\"\"", BOOL_MARKER, 2},
     {"#&1 ;", BOOL_MARKER, -1},
     {";a", COMMENT_MARKER, 1},
+    {"\n \xa0;a", COMMENT_GAP, 3},
+    {"\nx", COMMENT_GAP, -1},
+    {"\n;a", SPACE, -1},
+    {"\n;a", COMMENT_RUN_END, -1},
+    {"\n#!a", COMMENT_RUN_END, 0},
+    {"", COMMENT_RUN_END, 0},
     {"#!a", COMMENT_MARKER, 2},
     {"#@1", SKIP_MARKER, 2},
     {"#@0a", SKIP_MARKER, 2},
@@ -187,6 +205,7 @@ int main(void) {
   check_scan("\\\0", 2, SCANNED_ESCAPE, 2);
   check_scan("\\", 1, SCANNED_ESCAPE, -1);
   check_boundary_lookahead();
+  check_comment_run();
   check_stateless_lifecycle();
   return 0;
 }
